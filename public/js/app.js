@@ -11181,7 +11181,7 @@
      1-CLICK APP UPDATE MANAGER
      ================================================================ */
   const AppUpdateManager = {
-    currentVersion: '3.5.0-HyperFlow',
+    currentVersion: '4.0.0-OLEDPro',
 
     init() {
       $('#appUpdateBtn')?.addEventListener('click', () => this.checkAndUpdate(true));
@@ -11197,7 +11197,7 @@
         const data = await res.json();
 
         if (window.MusicFlowAndroid && typeof window.MusicFlowAndroid.installAppUpdate === 'function') {
-          if (data && data.apkUrl) {
+          if (data && data.hasUpdate && data.apkUrl && data.apkAvailable !== false) {
             if (interactive) {
               const confirmMsg = `New MusicFlow Update Available!\n\nVersion: ${data.version}\n\n1-Click Install now?`;
               if (confirm(confirmMsg)) {
@@ -11238,15 +11238,17 @@
 
     // ── Key Management ──────────────────────────────────────────
     getKey() { return this._key || Storage.get('geminiApiKey', ''); },
+    // NOTE: the key is device-local on purpose (Storage.setLocal): Storage.set()
+    // also POSTs to /api/user-data and wrote the key to data/userData.json.
     setKey(k) {
       this._key = k.trim();
-      Storage.set('geminiApiKey', this._key);
+      Storage.setLocal('geminiApiKey', this._key);
       this._workingEndpoint = null;
       Storage.set('geminiWorkingEndpoint', null);
     },
     clearKey() {
       this._key = '';
-      Storage.set('geminiApiKey', '');
+      Storage.setLocal('geminiApiKey', '');
       this._workingEndpoint = null;
       Storage.set('geminiWorkingEndpoint', null);
     },

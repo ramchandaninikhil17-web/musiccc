@@ -311,7 +311,11 @@ internal sealed class MainForm : Form
         core.Settings.IsSwipeNavigationEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = true;
         core.Settings.AreDefaultContextMenusEnabled = true;
+#if DEBUG
         core.Settings.AreDevToolsEnabled = true;
+#else
+        core.Settings.AreDevToolsEnabled = false;
+#endif
         core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
 
         // Auto-grant Microphone (for "Hey Ruby" voice assistant), Clipboard, Notifications on localhost

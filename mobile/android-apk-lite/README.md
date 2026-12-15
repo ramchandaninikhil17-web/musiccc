@@ -57,9 +57,9 @@ From the workspace root or inside `mobile/android-apk-lite`:
 The release build is signed with the project keystore:
 - **Keystore File:** `mobile/android-apk-lite/release-key.jks`
 - **Configuration File:** `mobile/android-apk-lite/keystore.properties`
-- **Keystore Password:** `musicflow123`
+- **Keystore Password:** `<REDACTED_KEYSTORE_PASSWORD>`
 - **Key Alias:** `musicflow`
-- **Key Password:** `musicflow123`
+- **Key Password:** `<REDACTED_KEY_PASSWORD>`
 
 ---
 

@@ -29,8 +29,10 @@ if not "%JAVA_HOME%"=="" (
     echo Using JAVA_HOME: %JAVA_HOME%
 )
 
+if "%ANDROID_HOME%"=="" if exist "%LOCALAPPDATA%\Android\Sdk" set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
 if "%ANDROID_HOME%"=="" (
-    set "ANDROID_HOME=C:\Users\ramch\AppData\Local\Android\Sdk"
+    echo ERROR: ANDROID_HOME is not set and no SDK was found in %LOCALAPPDATA%\Android\Sdk
+    goto :error
 )
 echo Using ANDROID_HOME: %ANDROID_HOME%
 
@@ -39,13 +41,21 @@ del /Q apk-output\*.apk 2>nul
 del /Q app\build\outputs\apk\debug\*.apk 2>nul
 del /Q app\build\outputs\apk\release\*.apk 2>nul
 
-echo Syncing latest web assets into APK assets...
+echo Syncing latest web assets into APK assets (whole public folder: html, js, css, sw.js, manifest, icons)...
 if not exist app\src\main\assets\public mkdir app\src\main\assets\public
-copy /Y ..\..\public\index.html app\src\main\assets\public\index.html
-if not exist app\src\main\assets\public\js mkdir app\src\main\assets\public\js
-copy /Y ..\..\public\js\app.js app\src\main\assets\public\js\app.js
-if not exist app\src\main\assets\public\css mkdir app\src\main\assets\public\css
-copy /Y ..\..\public\css\style.css app\src\main\assets\public\css\style.css
+robocopy ..\..\public app\src\main\assets\public /E /XF MusicFlow.apk /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 goto :error
+
+if "%BUILD_TYPE%"=="release" (
+    if "%KEYSTORE_PASSWORD%"=="" (
+        echo ERROR: release builds need KEYSTORE_PASSWORD ^(and KEY_PASSWORD^) set in the environment.
+        goto :error
+    )
+    if not exist release-key.jks (
+        echo ERROR: release-key.jks not found next to this script's parent folder.
+        goto :error
+    )
+)
 
 if "%BUILD_TYPE%"=="release" (
     call gradlew.bat assembleRelease

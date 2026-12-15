@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- App-specific external dir: getExternalFilesDir(DIRECTORY_DOWNLOADS) used by the 1-click update. -->
+    <external-files-path name="app_downloads" path="Download/" />
     <external-path name="downloads" path="Download/" />
     <external-path name="music" path="Music/" />
     <external-path name="movies" path="Movies/" />

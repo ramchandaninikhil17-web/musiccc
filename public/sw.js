@@ -1,10 +1,12 @@
-const CACHE_NAME = 'musicflow-v3.5-hyperflow';
+const CACHE_NAME = 'musicflow-v4.0-oledpro';
 
 const ASSETS = [
   '/',
   '/index.html',
-  '/css/style.css?v=3.5',
-  '/js/app.js?v=3.5',
+  // Must match the URLs index.html actually requests. The old '?v=3.5' entries
+  // never matched '/css/style.css' / '/js/app.js', so the precache was dead weight.
+  '/css/style.css',
+  '/js/app.js',
   '/manifest.json'
 ];
 
@@ -70,6 +72,13 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
+
+  // Every other /api/* call is live data (user-data, network-info, check-update,
+  // health, lyrics, info...). It used to fall into the cache-first branch below
+  // and be served stale — e.g. old likes/playlists and "no update" forever.
+  if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname === '/MusicFlow.apk') {
+    return;
+  }
 
   // App shell & static assets: Cache First, falling back to network
   event.respondWith(

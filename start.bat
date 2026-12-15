@@ -54,4 +54,4 @@ if %errorlevel% neq 0 (
     echo.
     echo [ERROR] MusicFlow server stopped.
     pause
-)
+)

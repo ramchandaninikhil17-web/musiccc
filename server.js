@@ -52,7 +52,49 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('[Unhandled Rejection]', reason);
 });
 
-app.use(cors());
+// --- Browser access control -------------------------------------------------
+// cors() with no options answers "*" to every site on the internet. Combined
+// with an unauthenticated /api/user-data, any web page the user visited could
+// read their data from http://localhost:3000. Now: only this app's own origin
+// (and loopback) may read API responses, and API requests whose Host header is
+// a public DNS name are refused unless the server runs on a known cloud host
+// (blocks DNS-rebinding). Extra origins/hosts: MUSICFLOW_ALLOWED_ORIGINS /
+// MUSICFLOW_ALLOWED_HOSTS (comma separated).
+const splitEnvList = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const EXTRA_ORIGINS = splitEnvList(process.env.MUSICFLOW_ALLOWED_ORIGINS);
+const EXTRA_HOSTS = splitEnvList(process.env.MUSICFLOW_ALLOWED_HOSTS);
+const RUNNING_ON_CLOUD = !!(process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.VERCEL || process.env.FLY_APP_NAME || process.env.DYNO);
+
+function hostnameOf(hostHeader) {
+  const h = String(hostHeader || '').toLowerCase();
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1); // [::1]:3000
+  return h.split(':')[0];
+}
+function isLocalLikeHost(hostname) {
+  if (!hostname) return false;
+  if (hostname === 'localhost' || hostname === '[::1]' || hostname.startsWith('[')) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return true;   // IPv4 literal
+  if (!hostname.includes('.')) return true;                      // single-label LAN name (DESKTOP-ABC)
+  return /\.(local|lan|home\.arpa)$/.test(hostname);
+}
+function isAllowedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // same-origin GETs, curl, native apps
+  let u;
+  try { u = new URL(origin); } catch (e) { return false; }
+  if (EXTRA_ORIGINS.includes(origin.toLowerCase())) return true;
+  const originHost = u.host.toLowerCase();
+  if (originHost === String(req.headers.host || '').toLowerCase()) return true; // same origin
+  return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+}
+app.use('/api', (req, res, next) => {
+  const hostname = hostnameOf(req.headers.host);
+  if (!RUNNING_ON_CLOUD && !isLocalLikeHost(hostname) && !EXTRA_HOSTS.includes(hostname)) {
+    return res.status(421).json({ error: 'Host not allowed' });
+  }
+  next();
+});
+app.use(cors((req, cb) => cb(null, { origin: isAllowedOrigin(req) })));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public'), { etag: false, maxAge: 0 }));
 
@@ -1143,9 +1185,21 @@ async function updateYtDlp() {
 /*  POST /api/update-ytdlp                                             */
 /*  One-click "fix my resolutions" — updates the downloader in place.  */
 /* ------------------------------------------------------------------ */
+let ytDlpUpdateInFlight = false;
+let ytDlpLastManualUpdate = 0;
 app.post('/api/update-ytdlp', async (req, res) => {
-  const result = await updateYtDlp();
-  res.status(result.ok ? 200 : 500).json(result);
+  if (ytDlpUpdateInFlight) return res.status(409).json({ ok: false, error: 'An update is already running.' });
+  if (Date.now() - ytDlpLastManualUpdate < 60 * 1000) {
+    return res.status(429).json({ ok: false, error: 'Updated moments ago. Try again in a minute.' });
+  }
+  ytDlpUpdateInFlight = true;
+  try {
+    const result = await updateYtDlp();
+    ytDlpLastManualUpdate = Date.now();
+    res.status(result.ok ? 200 : 500).json(result);
+  } finally {
+    ytDlpUpdateInFlight = false;
+  }
 });
 
 /* ------------------------------------------------------------------ */
@@ -1166,8 +1220,23 @@ app.get('/api/app-version', (req, res) => {
   });
 });
 
+// "4.0.0-OLEDPro" -> [4,0,0]; suffix after the numeric part is ignored.
+function versionParts(v) {
+  const m = String(v || '').match(/^\s*v?(\d+(?:\.\d+)*)/);
+  return m ? m[1].split('.').map(Number) : null;
+}
+function isOlderVersion(client, server) {
+  const a = versionParts(client), b = versionParts(server);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
 app.get('/api/check-update', (req, res) => {
-  const clientVersion = req.query.v || '';
+  const clientVersion = String(req.query.v || '').slice(0, 64);
   const apkPath = path.join(__dirname, 'MusicFlow.apk');
   let hasApk = false;
   let apkSize = 0;
@@ -1181,7 +1250,8 @@ app.get('/api/check-update', (req, res) => {
     version: APP_VERSION_NAME,
     versionCode: APP_VERSION_CODE,
     buildDate: APP_BUILD_DATE,
-    hasUpdate: clientVersion !== APP_VERSION_NAME,
+    // Old behaviour: any difference (including a NEWER client, or no version at all) = update.
+    hasUpdate: !!clientVersion && isOlderVersion(clientVersion, APP_VERSION_NAME),
     apkAvailable: hasApk,
     apkSize: apkSize,
     apkUrl: '/MusicFlow.apk',
@@ -2759,7 +2829,11 @@ app.get('/api/user-data', (req, res) => {
   try {
     if (fs.existsSync(userDataFile)) {
       const data = fs.readFileSync(userDataFile, 'utf8');
-      return res.json(JSON.parse(data || '{}'));
+      const parsed = JSON.parse(data || '{}');
+      // The Gemini key lives only in the browser/app. Older builds synced it to
+      // this file; never return it to a caller.
+      if (parsed && typeof parsed === 'object') delete parsed.geminiApiKey;
+      return res.json(parsed);
     }
     res.json({});
   } catch (err) {
@@ -2789,7 +2863,12 @@ function saveUserData(patch) {
     }
     if (!current || typeof current !== 'object' || Array.isArray(current)) current = {};
 
-    const updated = { ...current, ...patch, lastSaved: new Date().toISOString() };
+    // Scrub any API key an older client already wrote, and refuse new ones.
+    delete current.geminiApiKey;
+    const safePatch = { ...patch };
+    delete safePatch.geminiApiKey;
+
+    const updated = { ...current, ...safePatch, lastSaved: new Date().toISOString() };
 
     // Write to a sibling temp file then rename. rename() is atomic, so a reader
     // sees either the old file or the new one — never a half-written one.
@@ -2841,6 +2920,7 @@ app.post('/api/archive-session', async (req, res) => {
       archivedAt: new Date().toISOString(),
       ...sessionData,
     };
+    delete archivePayload.geminiApiKey;
 
     await fs.promises.writeFile(archiveFile, JSON.stringify(archivePayload, null, 2), 'utf8');
 
@@ -2879,18 +2959,22 @@ function getLocalNetworkAddresses() {
 }
 
 app.get('/api/network-info', (req, res) => {
-  const isCloud = !!(process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.VERCEL || process.env.FLY_APP_NAME || process.env.PORT);
-  const cloudUrl = process.env.RENDER_EXTERNAL_URL || process.env.RAILWAY_STATIC_URL || (req.headers.host ? `https://${req.headers.host}` : null);
+  // process.env.PORT is set on plain local runs too, so it is not a cloud signal.
+  const isCloud = RUNNING_ON_CLOUD;
+  const cloudUrl = process.env.RENDER_EXTERNAL_URL || process.env.RAILWAY_STATIC_URL || (isCloud && req.headers.host ? `https://${req.headers.host}` : null);
 
   const ips = getLocalNetworkAddresses();
+  // activePort, not PORT: listenOnPort() walks upward when 3000 is taken, and the
+  // phone-pairing URLs must point at the port actually bound.
+  const livePort = activePort;
   res.json({
-    port: PORT,
+    port: livePort,
     isCloud,
     cloudUrl: cloudUrl || null,
-    localUrl: `http://localhost:${PORT}`,
+    localUrl: `http://localhost:${livePort}`,
     ips,
-    networkUrls: ips.map(ip => `http://${ip}:${PORT}`),
-    primaryNetworkUrl: isCloud && cloudUrl ? cloudUrl : (ips.length > 0 ? `http://${ips[0]}:${PORT}` : `http://localhost:${PORT}`)
+    networkUrls: ips.map(ip => `http://${ip}:${livePort}`),
+    primaryNetworkUrl: isCloud && cloudUrl ? cloudUrl : (ips.length > 0 ? `http://${ips[0]}:${livePort}` : `http://localhost:${livePort}`)
   });
 });
 
@@ -3589,7 +3673,7 @@ function listenOnPort(port, maxTries = 10) {
     activePort = port;
     publishRuntimeInfo(port);
     console.log('\n============================================================');
-    console.log(`  🎵  MusicFlow v3.0 Desktop — High-Performance Music Engine`);
+    console.log(`  🎵  MusicFlow v${APP_VERSION_NAME} — High-Performance Music Engine`);
     console.log('============================================================');
     console.log(`  💻  Local Desktop App:       http://localhost:${port}`);
     console.log(`  🌐  Network Host:            http://${HOST}:${port}`);

@@ -53,3 +53,16 @@ __pycache__/
 *$py.class
 *.pyc
 .pytest_cache/
+
+# --- Added by audit: private data & signing secrets must never be committed ---
+data/
+*.jks
+*.keystore
+keystore.properties
+local.properties
+.env
+.env.*
+!.env.example
+apk-output/
+*.apk
+*.aab

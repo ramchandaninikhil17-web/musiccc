@@ -33,7 +33,7 @@ import java.util.regex.Pattern
 class LocalServer(
     private val context: Context,
     port: Int = 8765
-) : NanoHTTPD(port) {
+) : NanoHTTPD("127.0.0.1", port) {
 
     private val serverPort: Int = port
 
@@ -1011,8 +1011,8 @@ class LocalServer(
 
     private fun handleAppVersion(): Response {
         val json = JsonObject().apply {
-            addProperty("version", "3.5.0-HyperFlow")
-            addProperty("versionCode", 350)
+            addProperty("version", "4.0.0-OLEDPro")
+            addProperty("versionCode", 400)
             addProperty("buildDate", "2026-10-29")
             addProperty("apkUrl", "/MusicFlow.apk")
             addProperty("engine", "Zero-Latency Dual-Buffer 120FPS")
@@ -1023,10 +1023,10 @@ class LocalServer(
     private fun handleCheckUpdate(session: IHTTPSession): Response {
         val clientVer = session.parms?.get("v") ?: ""
         val json = JsonObject().apply {
-            addProperty("version", "3.5.0-HyperFlow")
-            addProperty("versionCode", 350)
+            addProperty("version", "4.0.0-OLEDPro")
+            addProperty("versionCode", 400)
             addProperty("buildDate", "2026-10-29")
-            addProperty("hasUpdate", clientVer != "3.5.0-HyperFlow")
+            addProperty("hasUpdate", false) // standalone APK: updates come from a new APK, not this local server
             addProperty("apkUrl", "/MusicFlow.apk")
             val notes = JsonArray().apply {
                 add("🚀 120FPS Butter-Smooth UI with GPU Hardware Acceleration")

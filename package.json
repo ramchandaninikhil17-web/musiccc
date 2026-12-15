@@ -1,6 +1,6 @@
 {
   "name": "musicflow",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "MusicFlow — High-Performance YouTube & Cloud Music Player",
   "main": "server.js",
   "scripts": {

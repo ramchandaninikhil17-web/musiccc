@@ -477,11 +477,17 @@ class MainActivity : AppCompatActivity() {
         override fun shouldOverrideUrlLoading(
             view: WebView?, request: WebResourceRequest?
         ): Boolean {
-            val url = request?.url?.toString() ?: return false
-            if (url.startsWith(LOCAL_URL) || url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost")) {
-                return false
+            val target = request?.url ?: return false
+            // Compare the parsed host, not a string prefix: startsWith("http://127.0.0.1")
+            // also matched "http://127.0.0.1.evil.com", handing the JS bridge to that page.
+            val isLocal = target.scheme == "http" &&
+                (target.host == "127.0.0.1" || target.host == "localhost") &&
+                (target.port == LOCAL_PORT || target.port == -1)
+            if (isLocal) return false
+            // Only hand real web/mail links to other apps (no intent:, file:, content: ...).
+            if (target.scheme == "https" || target.scheme == "http" || target.scheme == "mailto") {
+                try { startActivity(Intent(Intent.ACTION_VIEW, target)) } catch (e: Exception) {}
             }
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             return true
         }
     }
@@ -490,7 +496,12 @@ class MainActivity : AppCompatActivity() {
         override fun onPermissionRequest(request: PermissionRequest?) {
             runOnUiThread {
                 try {
-                    request?.grant(request.resources)
+                    val originHost = request?.origin?.host
+                    if (originHost == "127.0.0.1" || originHost == "localhost") {
+                        request?.grant(request.resources)
+                    } else {
+                        request?.deny()
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "PermissionRequest grant error: ${e.message}")
                 }
@@ -1071,7 +1082,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "3.5.0-HyperFlow"
+        fun getAppVersion(): String = "4.0.0-OLEDPro"
 
         @JavascriptInterface
         fun getVersionCode(): Int = 350
@@ -1127,9 +1138,19 @@ class MainActivity : AppCompatActivity() {
             executor.execute {
                 try {
                     val resolvedUrl = if (apkUrl.startsWith("/")) "http://127.0.0.1:${LOCAL_PORT}$apkUrl" else apkUrl
+                    // Only the on-device server or the project's own HTTPS site may supply an
+                    // APK. Anything else (or plain http to a remote host) could be a MITM payload.
+                    val parsed = Uri.parse(resolvedUrl)
+                    val trusted = (parsed.scheme == "http" && parsed.host == "127.0.0.1" && parsed.port == LOCAL_PORT) ||
+                        (parsed.scheme == "https" && parsed.host == "musicwalahnar.com")
+                    if (!trusted) {
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Update blocked: untrusted download source", Toast.LENGTH_LONG).show() }
+                        return@execute
+                    }
                     val client = okhttp3.OkHttpClient.Builder()
                         .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                        .followSslRedirects(false)
                         .build()
 
                     val request = okhttp3.Request.Builder().url(resolvedUrl).build()

@@ -21,10 +21,17 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../release-key.jks")
-            storePassword = "musicflow123"
-            keyAlias = "musicflow"
-            keyPassword = "musicflow123"
+            // Secrets come from the environment only (KEYSTORE_PASSWORD, KEY_PASSWORD,
+            // optional KEY_ALIAS). Without them the release build is simply unsigned
+            // instead of failing with a placeholder password.
+            val ksFile = file("../release-key.jks")
+            val ksPass = System.getenv("KEYSTORE_PASSWORD")
+            if (ksFile.exists() && !ksPass.isNullOrEmpty()) {
+                storeFile = ksFile
+                storePassword = ksPass
+                keyAlias = System.getenv("KEY_ALIAS") ?: "musicflow"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: ksPass
+            }
         }
     }
 
@@ -39,7 +46,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
 
