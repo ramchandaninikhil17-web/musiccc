@@ -7602,7 +7602,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 }
 
 .queue-item.active {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   border-left: 3px solid var(--accent, #1db954) !important;
 }
 
@@ -7641,7 +7641,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .search-bar:focus-within {
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7649,7 +7649,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .modal-input:focus {
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7662,7 +7662,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 
 .modal-submit-btn:hover {
   background: var(--accent-light, #1ed760) !important;
-  box-shadow: 0 6px 20px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 6px 20px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7680,11 +7680,11 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
   border-color: transparent !important;
-  box-shadow: 0 0 16px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 16px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .mood-pill:hover {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   color: #fff !important;
   border-color: var(--accent, #1db954) !important;
 }
@@ -7703,14 +7703,14 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 
 /* Green art glow */
 .sfp-art-glow {
-  background: radial-gradient(circle, var(--accent-glow, rgba(29, 185, 84, )) 0%, transparent 70%) !important;
+  background: radial-gradient(circle, var(--accent-glow, rgba(29, 185, 84, 0.3)) 0%, transparent 70%) !important;
 }
 
 /* Play button — white circle */
 .sfp-play-btn {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
-  box-shadow: 0 8px 28px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 8px 28px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7756,7 +7756,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   background: var(--accent, #1db954) !important;
   border-color: var(--accent, #1db954) !important;
   color: #000 !important;
-  box-shadow: 0 4px 14px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 4px 14px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .eq-slider {
@@ -7775,7 +7775,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   background: var(--accent, #1db954) !important;
   border-color: var(--accent, #1db954) !important;
   color: #000 !important;
-  box-shadow: 0 6px 16px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 6px 16px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7783,11 +7783,11 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .ai-generate-main-btn {
   background: linear-gradient(135deg, var(--accent, #1db954) 0%, var(--accent, #17a847) 50%, #0f7a32 100%) !important;
-  box-shadow: 0 8px 25px -4px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 8px 25px -4px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .ai-generate-main-btn:hover {
-  box-shadow: 0 12px 32px -4px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 12px 32px -4px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7795,13 +7795,13 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .mood-step-dot.active span {
   background: var(--accent, #1db954) !important;
-  box-shadow: 0 0 20px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 20px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .mood-option-chip.selected {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 0 20px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 20px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7836,19 +7836,19 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
 }
 
 /* ----------------------------------------------------------------
    31. ACTIVE QUEUE ITEM — green left border
    ---------------------------------------------------------------- */
 .queue-item.active {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   border-left: 3px solid var(--accent, #1db954) !important;
 }
 
@@ -7863,7 +7863,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    33. SONG ROW ACTIVE STATE — green left bar
    ---------------------------------------------------------------- */
 .song-row.active {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   box-shadow: inset 3px 0 0 var(--accent, #1db954) !important;
 }
 
@@ -7911,7 +7911,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 .hero-badge {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
-  box-shadow: 0 4px 12px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 4px 12px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7921,7 +7921,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 4px 16px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 4px 16px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7932,14 +7932,14 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 }
 
 .di-minimized-pill:hover {
-  box-shadow: 0 8px 30px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 8px 30px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
    41. APPLE FLOATING ORB — green ring pulse
    ---------------------------------------------------------------- */
 .orb-ring-pulse {
-  border-color: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border-color: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .apple-floating-orb.playing .orb-soundwaves span {
@@ -7955,8 +7955,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    42. ACTIVE LYRICS LINE — green glow
    ---------------------------------------------------------------- */
 .sfp-lyric-line.active {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
-  text-shadow: 0 0 24px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
+  text-shadow: 0 0 24px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7966,7 +7966,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 0 10px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 10px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -7974,7 +7974,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .dl-quality-option.active {
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(29, 185, 84, )), 0 2px 8px rgba(0,0,0,0.3) !important;
+  box-shadow: 0 0 0 3px var(--accent-glow, rgba(29, 185, 84, 0.3)), 0 2px 8px rgba(0,0,0,0.3) !important;
 }
 
 .dl-quality-option.active .dl-q-value {
@@ -7999,7 +7999,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    47. BOTTOM SHEET HANDLE — subtle green tint
    ---------------------------------------------------------------- */
 .mobile-sheet-handle {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8020,12 +8020,12 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .ai-custom-playlist-card {
   background: linear-gradient(135deg, rgba(0, 20, 8, 0.85) 0%, rgba(0, 0, 0, 0.95) 60%, rgba(0, 15, 6, 0.9) 100%) !important;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
-  box-shadow: 0 16px 48px -10px var(--accent-glow, rgba(29, 185, 84, )), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
+  box-shadow: 0 16px 48px -10px var(--accent-glow, rgba(29, 185, 84, 0.3)), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
 }
 
 .ai-card-glow {
-  background: radial-gradient(circle, var(--accent-glow, rgba(29, 185, 84, )) 0%, rgba(23, 168, 71, 0.08) 50%, transparent 70%) !important;
+  background: radial-gradient(circle, var(--accent-glow, rgba(29, 185, 84, 0.3)) 0%, rgba(23, 168, 71, 0.08) 50%, transparent 70%) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8033,8 +8033,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .search-correction {
   color: var(--accent-light, #1ed760) !important;
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ================================================================
@@ -8055,10 +8055,10 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   right: 24px;
   z-index: 9000;
   background: #111;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 16px;
   padding: 16px;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.9), 0 0 20px var(--accent-glow, rgba(29, 185, 84, ));
+  box-shadow: 0 8px 40px rgba(0,0,0,0.9), 0 0 20px var(--accent-glow, rgba(29, 185, 84, 0.3));
   min-width: 200px;
   animation: slideUpFade 0.2s cubic-bezier(0.4,0,0.2,1);
 }
@@ -8096,8 +8096,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   text-align: center;
 }
 .speed-opt:hover {
-  background: var(--accent-glow, rgba(29, 185, 84, ));
-  border-color: var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
+  border-color: var(--accent-glow, rgba(29, 185, 84, 0.3));
   color: var(--accent, #1db954);
 }
 .speed-opt.active {
@@ -8123,7 +8123,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   right: 24px;
   z-index: 9500;
   background: #111;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 14px;
   padding: 12px 16px;
   max-width: 320px;
@@ -8268,7 +8268,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .now-playing-bar {
   background: #000 !important;
-  border-top: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border-top: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* Green accent top line on now playing */
@@ -8284,12 +8284,12 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 /* Progress bar glow */
 .np-progress-fill {
   background: linear-gradient(90deg, var(--accent, #1db954), var(--accent-light, #1ed760)) !important;
-  box-shadow: 0 0 8px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 8px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .np-progress-thumb {
   background: var(--accent, #1db954) !important;
-  box-shadow: 0 0 10px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 10px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8301,7 +8301,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 }
 
 .nav-link.active {
-  background: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   color: var(--accent, #1db954) !important;
   border-left: 3px solid var(--accent, #1db954) !important;
 }
@@ -8342,7 +8342,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   opacity: 0;
   transform: translateY(8px);
   transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
-  box-shadow: 0 8px 24px var(--accent-glow, rgba(29, 185, 84, ));
+  box-shadow: 0 8px 24px var(--accent-glow, rgba(29, 185, 84, 0.3));
   z-index: 3;
   pointer-events: none;
 }
@@ -8405,7 +8405,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    62. APPLE ORB — GREEN RING
    ---------------------------------------------------------------- */
 .orb-ring-pulse {
-  border-color: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border-color: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8423,7 +8423,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 .library-card:hover {
   transform: translateY(-3px) !important;
   box-shadow: 0 12px 32px rgba(0,0,0,0.6) !important;
-  border-color: var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border-color: var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8431,7 +8431,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .toast {
   background: #111 !important;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   box-shadow: 0 8px 32px rgba(0,0,0,0.8) !important;
 }
 
@@ -8450,7 +8450,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 }
 .sfp-scrubber-thumb {
   background: #fff !important;
-  box-shadow: 0 0 8px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 0 8px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8458,18 +8458,18 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .home-hero-card {
   background: linear-gradient(135deg, #0a2a16 0%, #000 60%, #071a0e 100%) !important;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 .hero-play-btn {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
-  box-shadow: 0 4px 20px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 4px 20px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 .hero-play-btn:hover {
   background: var(--accent-light, #1ed760) !important;
   transform: scale(1.04) !important;
-  box-shadow: 0 6px 28px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 6px 28px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8479,7 +8479,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   background: var(--accent, #1db954) !important;
   color: #000 !important;
   border-color: var(--accent, #1db954) !important;
-  box-shadow: 0 4px 16px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 4px 16px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8488,11 +8488,11 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 .ai-generate-main-btn {
   background: linear-gradient(135deg, var(--accent, #1db954), var(--accent, #17a847)) !important;
   color: #000 !important;
-  box-shadow: 0 4px 20px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 4px 20px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 .ai-generate-main-btn:hover {
   background: linear-gradient(135deg, var(--accent-light, #1ed760), var(--accent, #1db954)) !important;
-  box-shadow: 0 6px 28px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  box-shadow: 0 6px 28px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
   transform: translateY(-2px) !important;
 }
 
@@ -8519,7 +8519,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 .dynamic-island-header {
   background: rgba(0,0,0,0.9) !important;
   backdrop-filter: blur(20px) !important;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8538,7 +8538,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
    ---------------------------------------------------------------- */
 .eq-panel {
   background: #0d0d0d !important;
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, )) !important;
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8551,7 +8551,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 
 .sfp-lyric-line.active {
   color: var(--accent, #1db954) !important;
-  text-shadow: 0 0 20px var(--accent-glow, rgba(29, 185, 84, )) !important;
+  text-shadow: 0 0 20px var(--accent-glow, rgba(29, 185, 84, 0.3)) !important;
 }
 
 /* ----------------------------------------------------------------
@@ -8595,7 +8595,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 .ai-key-input-wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .setting-text-input {
   background: rgba(255,255,255,0.06);
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 10px;
   color: var(--text-primary);
   font-size: 13px;
@@ -8604,7 +8604,7 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   outline: none;
   transition: border-color 0.2s;
 }
-.setting-text-input:focus { border-color: var(--accent, #1db954); box-shadow: 0 0 0 2px var(--accent-glow, rgba(29, 185, 84, )); }
+.setting-text-input:focus { border-color: var(--accent, #1db954); box-shadow: 0 0 0 2px var(--accent-glow, rgba(29, 185, 84, 0.3)); }
 .setting-text-input::placeholder { color: var(--text-muted); opacity: 0.6; }
 
 /* AI No-Key Warning Box */
@@ -8614,8 +8614,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   align-items: center;
   justify-content: center;
   padding: 48px 24px;
-  background: var(--accent-glow, rgba(29, 185, 84, ));
-  border: 1px dashed var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
+  border: 1px dashed var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 20px;
   margin: 16px 0;
   text-align: center;
@@ -8626,8 +8626,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 .ai-playlist-box {
   margin: 0 0 16px;
   padding: 16px;
-  background: var(--accent-glow, rgba(29, 185, 84, ));
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 16px;
   animation: fadeIn 0.3s ease;
 }
@@ -8715,8 +8715,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 
 /* Song Info AI card (shows under fullscreen player) */
 .ai-song-info-card {
-  background: var(--accent-glow, rgba(29, 185, 84, ));
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 14px;
   padding: 14px 18px;
   margin: 12px 16px 0;
@@ -8744,8 +8744,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: var(--accent-glow, rgba(29, 185, 84, ));
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  background: var(--accent-glow, rgba(29, 185, 84, 0.3));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 20px;
   padding: 4px 10px;
   font-size: 11px;
@@ -8759,8 +8759,8 @@ body.is-mobile-app .spotify-fullscreen-player.active {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: linear-gradient(135deg,var(--accent-glow, rgba(29, 185, 84, )),var(--accent-glow, rgba(29, 185, 84, )));
-  border: 1px solid var(--accent-glow, rgba(29, 185, 84, ));
+  background: linear-gradient(135deg,var(--accent-glow, rgba(29, 185, 84, 0.3)),var(--accent-glow, rgba(29, 185, 84, 0.3)));
+  border: 1px solid var(--accent-glow, rgba(29, 185, 84, 0.3));
   border-radius: 20px;
   padding: 3px 10px;
   font-size: 11px;
@@ -8772,4 +8772,70 @@ body.is-mobile-app .spotify-fullscreen-player.active {
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+
+/* === AUDIT A11Y, TOUCH TARGETS, REDUCED MOTION & OFFLINE BANNER === */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent, #818cf8);
+  outline-offset: 2px;
+}
+
+.mf-offline-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9500;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.mf-offline-lib-btn {
+  background: var(--accent, #818cf8);
+  color: #000;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .qi-btn,
+  .qi-remove,
+  .voice-hud-close,
+  .search-clear,
+  .queue-close-btn,
+  .card-action-btn,
+  .np-btn,
+  .np-like-btn,
+  .np-dislike-btn,
+  .mobile-header-btn,
+  .modal-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

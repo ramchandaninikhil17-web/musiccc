@@ -66,3 +66,6 @@ local.properties
 apk-output/
 *.apk
 *.aab
+
+# Generated web dist bundle (rebuilt via npm run build:web)
+public/dist/

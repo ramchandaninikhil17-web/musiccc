@@ -7,6 +7,7 @@
     "start": "node server.js",
     "dev": "node server.js",
     "build": "node prepare-binaries.js",
+    "build:web": "node scripts/build-web.js",
     "postinstall": "node prepare-binaries.js",
     "test": "node test/run-node-tests.js"
   },

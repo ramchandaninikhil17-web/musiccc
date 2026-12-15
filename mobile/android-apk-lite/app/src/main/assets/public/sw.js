@@ -3,11 +3,11 @@ const CACHE_NAME = 'musicflow-v4.0-oledpro';
 const ASSETS = [
   '/',
   '/index.html',
-  // Must match the URLs index.html actually requests. The old '?v=3.5' entries
-  // never matched '/css/style.css' / '/js/app.js', so the precache was dead weight.
   '/css/style.css',
   '/js/app.js',
-  '/manifest.json'
+  '/manifest.json',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -58,14 +58,20 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(req);
-        const fetchPromise = fetch(req).then((networkRes) => {
+        try {
+          const networkRes = await fetch(req);
           if (networkRes && networkRes.status === 200) {
             cache.put(req, networkRes.clone()).catch(() => {});
+            return networkRes;
           }
-          return networkRes;
-        }).catch(() => cached);
-
-        return cached || fetchPromise;
+          return cached || networkRes;
+        } catch {
+          if (cached) return cached;
+          return new Response(JSON.stringify({ error: 'Offline' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
       })
     );
     return;
@@ -73,9 +79,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Every other /api/* call is live data (user-data, network-info, check-update,
-  // health, lyrics, info...). It used to fall into the cache-first branch below
-  // and be served stale — e.g. old likes/playlists and "no update" forever.
+  // Live API endpoints bypass cache completely
   if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname === '/MusicFlow.apk') {
     return;
   }
@@ -84,10 +88,9 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) {
-        // Background revalidate
         fetch(req).then((networkRes) => {
           if (networkRes && networkRes.status === 200) {
-            caches.open(CACHE_NAME).then((c) => c.put(req, networkRes));
+            caches.open(CACHE_NAME).then((c) => c.put(req, networkRes)).catch(() => {});
           }
         }).catch(() => {});
         return cached;
@@ -98,8 +101,11 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(req, cacheCopy)).catch(() => {});
         }
         return networkResponse;
-      }).catch(() => {
-        if (req.mode === 'navigate') return caches.match('/index.html');
+      }).catch(async () => {
+        if (req.mode === 'navigate') {
+          const fallback = await caches.match('/index.html');
+          if (fallback) return fallback;
+        }
         return Response.error();
       });
     })

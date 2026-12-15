@@ -7,6 +7,130 @@
 
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
+  const pageContent = $('#pageContent');
+
+  // Guarded native Android bridge sync helpers (no-op on web/desktop)
+  function syncBridgePlaybackState(playing) {
+    try {
+      if (window.MusicFlowAndroid && typeof window.MusicFlowAndroid.syncPlaybackState === 'function') {
+        window.MusicFlowAndroid.syncPlaybackState(!!playing);
+      }
+    } catch {}
+  }
+
+  function syncBridgeMetadata(song) {
+    try {
+      if (song && window.MusicFlowAndroid && typeof window.MusicFlowAndroid.syncMetadata === 'function') {
+        window.MusicFlowAndroid.syncMetadata(
+          String(song.id || ''),
+          String(song.title || ''),
+          String(song.channel || ''),
+          String(thumb(song) || '')
+        );
+      }
+    } catch {}
+  }
+
+  function syncBridgeQueue() {
+    try {
+      if (window.MusicFlowAndroid && typeof window.MusicFlowAndroid.syncQueue === 'function') {
+        window.MusicFlowAndroid.syncQueue(JSON.stringify((queue || []).slice(0, 50).map(s => ({ id: s.id, title: s.title, channel: s.channel }))));
+      }
+    } catch {}
+  }
+
+  function updateTrackUI(song) {
+    if (!song) return;
+    if (npThumbnail) npThumbnail.src = thumb(song);
+    if (npTitle) npTitle.textContent = song.title || 'Unknown';
+    if (npChannel) npChannel.textContent = song.channel || '';
+    updateLikeBtn();
+    AppleOrbController.updateSong(song, isPlaying);
+    DynamicIslandHeaderManager.updateSong(song, isPlaying);
+    CanvasPiPManager.updateSong(song);
+    SpotifyMobileController.syncSong(song);
+    updateMediaSession(song);
+    document.title = `${song.title} — MusicFlow`;
+  }
+
+  // Non-blocking in-app confirmation modal replacing native confirm()
+  function showConfirmDialog({ title = 'Confirm Action', message = '', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = {}) {
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay mf-confirm-overlay';
+      overlay.setAttribute('role', 'alertdialog');
+      overlay.setAttribute('aria-modal', 'true');
+      const titleId = 'mfConfirmTitle_' + Date.now();
+      overlay.setAttribute('aria-labelledby', titleId);
+
+      const box = document.createElement('div');
+      box.className = 'modal mf-confirm-modal';
+      box.style.maxWidth = '420px';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'modal-header';
+      const h3 = document.createElement('h3');
+      h3.id = titleId;
+      h3.textContent = title;
+      hdr.appendChild(h3);
+
+      const body = document.createElement('div');
+      body.className = 'modal-body';
+      const p = document.createElement('p');
+      p.style.cssText = 'white-space:pre-line;color:var(--text-secondary);line-height:1.5;margin:0 0 18px;';
+      p.textContent = message;
+
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'pill-action-btn';
+      cancelBtn.textContent = cancelText;
+      cancelBtn.style.cssText = 'min-height:44px;padding:8px 16px;background:rgba(255,255,255,0.08);';
+
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'pill-action-btn';
+      okBtn.textContent = confirmText;
+      okBtn.style.cssText = danger
+        ? 'min-height:44px;padding:8px 18px;background:#ef4444;color:#fff;font-weight:700;'
+        : 'min-height:44px;padding:8px 18px;background:var(--accent);color:#000;font-weight:700;';
+
+      const prevFocus = document.activeElement;
+      const cleanup = (answer) => {
+        document.removeEventListener('keydown', onKey, true);
+        overlay.remove();
+        if (prevFocus && typeof prevFocus.focus === 'function') {
+          try { prevFocus.focus(); } catch {}
+        }
+        resolve(answer);
+      };
+
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cleanup(false); }
+        else if (e.key === 'Tab') {
+          e.preventDefault();
+          (document.activeElement === okBtn ? cancelBtn : okBtn).focus();
+        }
+      };
+
+      cancelBtn.addEventListener('click', () => cleanup(false));
+      okBtn.addEventListener('click', () => cleanup(true));
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) cleanup(false); });
+      document.addEventListener('keydown', onKey, true);
+
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      body.appendChild(p);
+      body.appendChild(actions);
+      box.appendChild(hdr);
+      box.appendChild(body);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      okBtn.focus();
+    });
+  }
 
   /* ================================================================
      STORAGE MANAGER WITH DISK & LOCAL DUAL PERSISTENCE
@@ -240,6 +364,7 @@
     STALL_TIMEOUT_MS: 8000, // 8 seconds before auto-reconnect
     isReconnecting: false,
     lastSong: null,
+    _safetyTimer: null,
 
     reset() {
       this.clearStallTimer();
@@ -257,6 +382,7 @@
 
     clearStallTimer() {
       if (this.stallTimer) { clearTimeout(this.stallTimer); this.stallTimer = null; }
+      if (this._safetyTimer) { clearTimeout(this._safetyTimer); this._safetyTimer = null; }
     },
 
     onStalled() {
@@ -318,7 +444,9 @@
       startPlayback(song);
 
       // Safety: if canplay never fires, clear the flag
-      setTimeout(() => {
+      if (this._safetyTimer) clearTimeout(this._safetyTimer);
+      this._safetyTimer = setTimeout(() => {
+        this._safetyTimer = null;
         audioPlayer.removeEventListener('canplay', onCanPlayAfterReconnect);
         this.isReconnecting = false;
       }, 15000);
@@ -436,7 +564,7 @@
   const SessionManager = {
     async freshStart() {
       const confirmMsg = 'This will archive your current queue, history, and search history, then start fresh. Your playlists, liked songs, and settings will be preserved.\n\nContinue?';
-      if (!confirm(confirmMsg)) return;
+      if (!(await showConfirmDialog({ title: 'Fresh Start', message: confirmMsg, confirmText: 'Archive & Reset' }))) return;
 
       toast('\ud83d\udce6 Archiving session...');
 
@@ -650,6 +778,13 @@
     },
 
     play(videoId) {
+      if (!navigator.onLine || typeof window.YT === 'undefined') {
+        this.isActive = false;
+        this.currentVideoId = null;
+        setPlayState(false);
+        toast('⚠️ Offline or direct stream unavailable. Play from Downloaded Songs or Local Files.');
+        return;
+      }
       this.init();
       this.isActive = true;
       this.currentVideoId = videoId;
@@ -666,7 +801,12 @@
           this.startTimer();
         } catch (e) {
           console.warn('[YT Direct Play Error]', e);
+          this.isActive = false;
         }
+      } else {
+        this.isActive = false;
+        setPlayState(false);
+        toast('⚠️ Direct stream player is still initializing — try again in a moment.');
       }
     },
 
@@ -2012,10 +2152,7 @@
           startPlayback(song);
         });
       }
-      return;
-    }
-
-    if (song.isLocal) {
+    } else if (song.isLocal) {
       // The object URL has to be re-created from IndexedDB after a reload, so
       // this is asynchronous. Guard against the user skipping on in the meantime.
       // Stop the outgoing track first: the now-playing UI already claims this
@@ -2835,12 +2972,21 @@
     // touchmove has to be non-passive and preventDefault, or the page scrolls
     // underneath the finger while the slider is being dragged.
     const mv = (ev) => { if (ev.cancelable) ev.preventDefault(); updateVolEvt(ev); };
-    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); document.removeEventListener('touchmove', mv); document.removeEventListener('touchend', up); };
+    const up = () => {
+      document.removeEventListener('mousemove', mv);
+      document.removeEventListener('mouseup', up);
+      document.removeEventListener('touchmove', mv);
+      document.removeEventListener('touchend', up);
+      document.removeEventListener('touchcancel', up);
+    };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
-    document.addEventListener('touchmove', mv, { passive: false }); document.addEventListener('touchend', up);
+    document.addEventListener('touchmove', mv, { passive: false });
+    document.addEventListener('touchend', up);
+    document.addEventListener('touchcancel', up);
   }
 
   function updateVolEvt(e) {
+    if (ResumeManager.fadeTimer) { clearInterval(ResumeManager.fadeTimer); ResumeManager.fadeTimer = null; }
     const r = npVolumeBar.getBoundingClientRect();
     const x = e.touches ? e.touches[0].clientX : e.clientX;
     volume = Math.max(0, Math.min(1, (x - r.left) / r.width));
@@ -2855,6 +3001,7 @@
   // Shared by the keyboard shortcuts and the mobile volume slider so all three
   // entry points clear mute and repaint the icon the same way.
   function setVolume(v) {
+    if (ResumeManager.fadeTimer) { clearInterval(ResumeManager.fadeTimer); ResumeManager.fadeTimer = null; }
     volume = Math.max(0, Math.min(1, v));
     audioPlayer.volume = volume;
     if (YouTubeDirectPlayer.isActive) {
@@ -3250,12 +3397,12 @@
     updateQueueUI(); playSong(queue[0]);
   }
 
-  function deleteCurrentPlaylist() {
+  async function deleteCurrentPlaylist() {
     const pl = playlists.find(p => p.id === currentPlaylistId);
     if (!pl) { toast('No playlist selected'); return; }
     // Deleting is irreversible and the button sits next to Play/Download, so it
     // asks first rather than silently discarding a playlist on a stray click.
-    if (!confirm(`Delete the playlist "${pl.name}"? This cannot be undone.`)) return;
+    if (!(await showConfirmDialog({ title: 'Delete Playlist', message: `Delete the playlist "${pl.name}"? This cannot be undone.`, confirmText: 'Delete', danger: true }))) return;
     playlists = playlists.filter(p => p.id !== currentPlaylistId);
     Storage.set('playlists', playlists);
     currentPlaylistId = null;
@@ -3266,7 +3413,8 @@
   }
 
   function renderLibrary() {
-    $('#likedCount').textContent = likedSongs.length + ' songs';
+    const likedCountEl = $('#likedCount');
+    if (likedCountEl) likedCountEl.textContent = likedSongs.length + ' songs';
     if (typeof DownloadedSongsManager !== 'undefined') DownloadedSongsManager.updateCount();
     const likedSec = $('#likedSongsListSection');
     if (likedSec) likedSec.style.display = 'none';
@@ -3278,7 +3426,7 @@
       if (!playlists.length) {
         grid.innerHTML = '<p class="empty-msg" id="noPlaylists">No playlists yet. Create one!</p>';
       } else {
-        grid.innerHTML = playlists.map(pl => `<div class="playlist-card" data-plid="${pl.id}"><div class="pc-icon">📂</div><div class="pc-name">${esc(pl.name)}</div><div class="pc-count">${pl.songs.length} songs</div></div>`).join('');
+        grid.innerHTML = playlists.map(pl => `<div class="playlist-card" data-plid="${escId(pl.id)}"><div class="pc-icon">📂</div><div class="pc-name">${esc(pl.name)}</div><div class="pc-count">${pl.songs.length} songs</div></div>`).join('');
         grid.querySelectorAll('.playlist-card').forEach(c => {
           c.addEventListener('click', () => showPlaylistDetail(c.dataset.plid));
         });
@@ -3541,7 +3689,7 @@
     // Populate existing playlist dropdown
     const select = $('#batchExistingPlaylistSelect');
     if (playlists.length > 0) {
-      select.innerHTML = playlists.map(p => `<option value="${p.id}">${esc(p.name)} (${p.songs.length} songs)</option>`).join('');
+      select.innerHTML = playlists.map(p => `<option value="${escId(p.id)}">${esc(p.name)} (${p.songs.length} songs)</option>`).join('');
     } else {
       select.innerHTML = '<option value="">No playlists available</option>';
     }
@@ -3562,9 +3710,9 @@
     $('#batchTextarea').focus();
   }
 
-  function closeBatchImport() {
+  async function closeBatchImport() {
     if (isBatchImporting) {
-      if (!confirm('Import is in progress. Are you sure you want to cancel?')) return;
+      if (!(await showConfirmDialog({ title: 'Cancel Import', message: 'Import is in progress. Are you sure you want to cancel?', confirmText: 'Stop Import', danger: true }))) return;
     }
     $('#batchImportModal').style.display = 'none';
   }
@@ -4744,7 +4892,7 @@
       progressToast.className = 'toast dl-progress-toast';
       progressToast.innerHTML =
         `<div class="dl-progress-info">` +
-          `<span class="dl-progress-title">⬇️ ${trackLabel}</span>` +
+          `<span class="dl-progress-title">⬇️ ${esc(trackLabel)}</span>` +
           `<span class="dl-progress-pct">0%</span>` +
         `</div>` +
         `<div class="dl-progress-track"><div class="dl-progress-fill"></div></div>` +
@@ -4919,7 +5067,8 @@
       if (!isRetry) {
         const toastEl = document.createElement('div');
         toastEl.className = 'toast';
-        toastEl.innerHTML = `⚠️ Download failed: ${msg.length > 40 ? msg.slice(0, 40) + '...' : msg} <button class="toast-retry-btn" style="margin-left:8px;padding:2px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#fff;cursor:pointer;font-size:12px;">🔄 Retry</button>`;
+        const safeErrMsg = esc(msg.length > 40 ? msg.slice(0, 40) + '...' : msg);
+        toastEl.innerHTML = `⚠️ Download failed: ${safeErrMsg} <button class="toast-retry-btn" style="margin-left:8px;padding:2px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#fff;cursor:pointer;font-size:12px;">🔄 Retry</button>`;
         toastEl.querySelector('.toast-retry-btn')?.addEventListener('click', () => {
           toastEl.remove();
           downloadSong(song, true, format, quality);
@@ -5700,9 +5849,30 @@
     // it has to be checked first or Escape would close Settings underneath it.
     if (isShortcutHelpOpen()) { toggleShortcutHelp(false); return true; }
 
+    const speedPopup = $('#speedPopup');
+    if (speedPopup && speedPopup.style.display === 'flex') { speedPopup.style.display = 'none'; return true; }
+
+    const rubyModal = $('#rubyVoiceModal');
+    if (rubyModal && (rubyModal.classList.contains('open') || rubyModal.style.display === 'flex')) {
+      if (typeof RubyVoiceUI !== 'undefined' && RubyVoiceUI.closeModal) RubyVoiceUI.closeModal();
+      else rubyModal.style.display = 'none';
+      return true;
+    }
+
     const openModal = Array.from(document.querySelectorAll('.modal-overlay'))
       .find(m => m.style.display !== 'none');
-    if (openModal) { openModal.style.display = 'none'; return true; }
+    if (openModal) {
+      if (openModal.id === 'batchImportModal') { closeBatchImport(); return true; }
+      openModal.style.display = 'none';
+      return true;
+    }
+
+    const sfp = $('#spotifyFullscreenPlayer');
+    if (sfp && sfp.classList.contains('open')) {
+      if (typeof SpotifyMobileController !== 'undefined' && SpotifyMobileController.closeFullscreen) SpotifyMobileController.closeFullscreen();
+      else sfp.classList.remove('open');
+      return true;
+    }
 
     if (isMobileSheetOpen()) { closeMobileSheet(); return true; }
 
@@ -6293,6 +6463,8 @@
     },
 
     startTimer() {
+      if (this.isRunning) return;
+      clearInterval(this.timer);
       this.isRunning = true;
       if (this.startBtn) {
         this.startBtn.textContent = 'Pause';
@@ -6308,6 +6480,7 @@
         this.startBtn.classList.add('pomodoro-primary');
       }
       clearInterval(this.timer);
+      this.timer = null;
     },
 
     resetTimer() {
@@ -6378,10 +6551,11 @@
       if (this.ambientNodes[soundType]) {
         try {
           const node = this.ambientNodes[soundType];
+          delete this.ambientNodes[soundType];
           node.gain.gain.linearRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.4);
           setTimeout(() => {
-            node.source.stop();
-            delete this.ambientNodes[soundType];
+            try { node.source.stop(); } catch {}
+            try { node.source.disconnect(); node.filter.disconnect(); node.gain.disconnect(); } catch {}
           }, 450);
         } catch {}
         chipEl.classList.remove('active');
@@ -6657,7 +6831,7 @@
           $$('#eqSpeedButtons .speed-chip').forEach(c => c.classList.remove('active'));
           chip.classList.add('active');
           const speed = parseFloat(chip.dataset.speed) || 1.0;
-          setPlaybackSpeed(speed);
+          SpeedController.apply(speed);
         });
       });
 
@@ -7650,9 +7824,16 @@
       this.render();
     },
 
+    liveUrls: new Map(),
+
     async removeTrack(id) {
       this.songs = this.songs.filter(s => s.id !== id);
       this.save();
+      const cachedUrl = this.liveUrls.get(id);
+      if (cachedUrl) {
+        try { URL.revokeObjectURL(cachedUrl); } catch {}
+        this.liveUrls.delete(id);
+      }
       try {
         await LocalAudioStore.remove('dl_' + id);
       } catch (e) {}
@@ -7660,10 +7841,14 @@
     },
 
     async resolveStreamUrl(song) {
+      if (!song || !song.id) return null;
+      if (this.liveUrls.has(song.id)) return this.liveUrls.get(song.id);
       try {
         const blob = await LocalAudioStore.get('dl_' + song.id);
         if (blob) {
-          return URL.createObjectURL(blob);
+          const url = URL.createObjectURL(blob);
+          this.liveUrls.set(song.id, url);
+          return url;
         }
       } catch (e) {}
       return null;
@@ -7716,11 +7901,11 @@
       });
 
       grid.querySelectorAll('.dl-del-btn').forEach(b => {
-        b.addEventListener('click', (e) => {
+        b.addEventListener('click', async (e) => {
           e.stopPropagation();
           const id = b.dataset.trackId;
           const s = this.songs.find(x => x.id === id);
-          if (confirm(`Remove "${s ? s.title : 'this track'}" from offline downloads?`)) {
+          if (await showConfirmDialog({ title: 'Remove Offline Song', message: `Remove "${s ? s.title : 'this track'}" from offline downloads?`, confirmText: 'Remove', danger: true })) {
             this.removeTrack(id);
             toast('🗑️ Removed from downloads');
           }
@@ -7749,8 +7934,8 @@
         return;
       }
       queue = this.songs.map(s => Object.assign({}, s, { isLocal: true, isDownloaded: true }));
-      queueIndex = 0;
-      updateQueueBadge();
+      currentIndex = 0;
+      updateQueueUI();
       this.play(this.songs[0]);
     },
 
@@ -9605,12 +9790,12 @@
           return 'Shuffle off';
 
         case 'repeat':
-          if (!isRepeat) toggleRepeat();
+          if (repeatMode === 'off') toggleRepeat();
           this.speak('Repeat is on');
           return 'Repeat on';
 
         case 'repeatOff':
-          if (isRepeat) toggleRepeat();
+          if (repeatMode !== 'off') toggleRepeat();
           this.speak('Repeat is off');
           return 'Repeat off';
 
@@ -9724,7 +9909,7 @@
 
         case 'downloadVideo':
           if (currentSong) {
-            if (typeof downloadSong === 'function') downloadSong(currentSong, 'video');
+            if (typeof downloadSong === 'function') downloadSong(currentSong, false, 'video');
             this.speak(`Downloading video for ${currentSong.title}`);
             return `Downloading video for “${currentSong.title}”`;
           }
@@ -10129,7 +10314,11 @@
           const dur = getEffectiveDuration();
           if (dur > 0) {
             const target = pos * dur;
-            seekTo(target);
+            if (YouTubeDirectPlayer.isActive) {
+              YouTubeDirectPlayer.seek(target);
+            } else if (audioPlayer) {
+              try { audioPlayer.currentTime = target; } catch {}
+            }
             const fill = $('#sfpScrubberFill');
             const thumb = $('#sfpScrubberThumb');
             const curTime = $('#sfpCurrentTime');
@@ -10372,187 +10561,32 @@
     init() {
       this.primaryPlayer = $('#audioPlayer');
       this.secondaryPlayer = $('#audioPlayerB');
-      if (!this.secondaryPlayer) {
-        this.secondaryPlayer = document.createElement('audio');
-        this.secondaryPlayer.id = 'audioPlayerB';
-        this.secondaryPlayer.preload = 'auto';
-        this.secondaryPlayer.style.display = 'none';
-        document.body.appendChild(this.secondaryPlayer);
-      }
       this.activePlayer = this.primaryPlayer;
       this.standbyPlayer = this.secondaryPlayer;
       this.crossfadeSeconds = clampCrossfadeSeconds(Storage.get('crossfade', 0));
-
-      this.bindPlayerEvents(this.primaryPlayer);
-      this.bindPlayerEvents(this.secondaryPlayer);
-
+      // CrossfadeManager is the single authoritative crossfade & listener engine
+      // on #audioPlayer so EqualizerManager's MediaElementAudioSourceNode,
+      // StreamWatchdog, and ResumeManager stay wired without duplicate events.
       const savedSpeed = parseFloat(Storage.get('playbackSpeed', 1.0)) || 1.0;
       if (this.primaryPlayer) this.primaryPlayer.playbackRate = savedSpeed;
-      if (this.secondaryPlayer) this.secondaryPlayer.playbackRate = savedSpeed;
-    },
-
-    bindPlayerEvents(player) {
-      if (!player) return;
-      player.addEventListener('timeupdate', () => {
-        if (player !== this.activePlayer) return;
-        onTimeUpdate();
-        this.checkTransition();
-      });
-      player.addEventListener('play', () => {
-        if (player === this.activePlayer) {
-          setPlayState(true);
-          playStartTime = Date.now();
-        }
-      });
-      player.addEventListener('pause', () => {
-        if (player === this.activePlayer && !this.isCrossfading) {
-          setPlayState(false);
-          recordListenTime();
-        }
-      });
-      player.addEventListener('ended', () => {
-        if (player === this.activePlayer && !this.isCrossfading) {
-          this.onActiveEnded();
-        }
-      });
-      player.addEventListener('error', (e) => {
-        if (player === this.activePlayer) {
-          onAudioError(e);
-        }
-      });
     },
 
     getActive() {
-      return this.activePlayer || this.primaryPlayer;
+      return this.activePlayer || this.primaryPlayer || audioPlayer;
     },
 
     getStandby() {
       return this.standbyPlayer || this.secondaryPlayer;
     },
 
-    swap() {
-      const temp = this.activePlayer;
-      this.activePlayer = this.standbyPlayer;
-      this.standbyPlayer = temp;
-      audioPlayer = this.activePlayer;
-      window.audioPlayer = this.activePlayer;
-      // Preserve playback speed after swap
-      if (typeof SpeedController !== 'undefined' && audioPlayer) {
-        audioPlayer.playbackRate = SpeedController.getRate();
-      }
-    },
-
     prebufferNext(nextSong) {
       if (!nextSong || !nextSong.id || nextSong.isLocal) return;
-      if (this.prebufferedTrackId === nextSong.id) return;
       this.prebufferedTrackId = nextSong.id;
-
-      const streamUrl = (typeof QueuePreloader !== 'undefined' ? QueuePreloader.getResolvedUrl(nextSong.id) : null) ||
-                        (nextSong.isCloud ? null : `/api/stream/${encodeURIComponent(nextSong.id)}?quality=${audioQuality}`);
-
-      if (streamUrl && this.standbyPlayer) {
-        try {
-          if (this.standbyPlayer.src !== streamUrl) {
-            this.standbyPlayer.src = streamUrl;
-            this.standbyPlayer.load();
-            this.standbyPlayer.volume = 0;
-          }
-        } catch (e) {}
-      }
-    },
-
-    checkTransition() {
-      if (this.isCrossfading || !this.activePlayer) return;
-      this.crossfadeSeconds = clampCrossfadeSeconds(Storage.get('crossfade', 0));
-      const cur = this.activePlayer.currentTime || 0;
-      const dur = this.activePlayer.duration || 0;
-      if (dur <= 0) return;
-
-      const remaining = dur - cur;
-      if (this.crossfadeSeconds > 0 && remaining <= this.crossfadeSeconds && queue.length > 1 && currentIndex + 1 < queue.length) {
-        this.performCrossfade();
-      }
-    },
-
-    performCrossfade() {
-      if (this.isCrossfading) return;
-      const nextSong = queue[currentIndex + 1];
-      if (!nextSong) return;
-
-      this.isCrossfading = true;
-      const fadeDurationMs = Math.max(1000, this.crossfadeSeconds * 1000);
-      const targetVolume = steadyVolume();
-
-      const nextUrl = (typeof QueuePreloader !== 'undefined' ? QueuePreloader.getResolvedUrl(nextSong.id) : null) ||
-                      `/api/stream/${encodeURIComponent(nextSong.id)}?quality=${audioQuality}`;
-
-      if (this.standbyPlayer.src !== nextUrl) {
-        this.standbyPlayer.src = nextUrl;
-      }
-      this.standbyPlayer.volume = 0;
-      this.standbyPlayer.playbackRate = this.activePlayer.playbackRate || 1;
-
-      const playPromise = this.standbyPlayer.play();
-      if (playPromise) playPromise.catch(() => {});
-
-      const startTime = Date.now();
-      const interval = setInterval(() => {
-        const elapsed = Date.now() - startTime;
-        const progress = Math.min(1, elapsed / fadeDurationMs);
-
-        try {
-          this.activePlayer.volume = Math.max(0, targetVolume * (1 - progress));
-          this.standbyPlayer.volume = Math.min(targetVolume, targetVolume * progress);
-        } catch (e) {}
-
-        if (progress >= 1) {
-          clearInterval(interval);
-          this.activePlayer.pause();
-          this.activePlayer.volume = targetVolume;
-          this.swap();
-          this.isCrossfading = false;
-          this.prebufferedTrackId = null;
-
-          currentIndex++;
-          currentSong = nextSong;
-          updateTrackUI(nextSong);
-          updateQueueUI();
-          syncBridgeMetadata(nextSong);
-          if (typeof QueuePreloader !== 'undefined') QueuePreloader.onTrackChange(currentIndex);
-          if (typeof SyncedLyricsManager !== 'undefined') SyncedLyricsManager.onTrackChange(nextSong);
-          if (typeof AmbientThemeExtractor !== 'undefined') AmbientThemeExtractor.onTrackChange(nextSong);
-        }
-      }, 40);
-    },
-
-    onActiveEnded() {
-      if (this.isCrossfading) return;
-      if (queue.length > 1 && currentIndex + 1 < queue.length) {
-        const nextSong = queue[currentIndex + 1];
-        if (nextSong && this.standbyPlayer && this.standbyPlayer.readyState >= 2) {
-          this.activePlayer.pause();
-          this.swap();
-          this.activePlayer.volume = steadyVolume();
-          this.activePlayer.play().catch(() => {});
-          this.prebufferedTrackId = null;
-
-          currentIndex++;
-          currentSong = nextSong;
-          updateTrackUI(nextSong);
-          updateQueueUI();
-          syncBridgeMetadata(nextSong);
-          if (typeof QueuePreloader !== 'undefined') QueuePreloader.onTrackChange(currentIndex);
-          if (typeof SyncedLyricsManager !== 'undefined') SyncedLyricsManager.onTrackChange(nextSong);
-          if (typeof AmbientThemeExtractor !== 'undefined') AmbientThemeExtractor.onTrackChange(nextSong);
-          return;
-        }
-      }
-      onEnd();
     }
   };
 
   /* ================================================================
-     QUEUE PRE-LOADER & ZERO-LATENCY PREDICTIVE ENGINE (<100ms switch)
+     QUEUE PRE-LOADER & PREDICTIVE URL WARMER
      ================================================================ */
   const QueuePreloader = {
     preloadedUrls: new Map(),
@@ -10560,15 +10594,7 @@
     hasPreloaded60: false,
     currentIndex: -1,
 
-    init() {
-      for (let i = 0; i < 2; i++) {
-        const a = new Audio();
-        a.preload = 'auto';
-        a.volume = 0;
-        a.muted = true;
-        this.audioSlots.push(a);
-      }
-    },
+    init() {},
 
     onTrackChange(idx) {
       this.currentIndex = idx;
@@ -10592,38 +10618,38 @@
       syncBridgeQueue();
 
       for (const item of candidates) {
-        const { song, slot } = item;
+        const { song } = item;
         if (!song || !song.id || song.isLocal) continue;
 
-        let streamUrl = this.preloadedUrls.get(song.id);
+        let streamUrl = this.getResolvedUrl(song.id);
         if (!streamUrl) {
           if (song.isCloud) {
-            streamUrl = await CloudMusicEngine.getStreamUrl(song.id);
+            streamUrl = await CloudMusicEngine.getStreamUrl(song.id).catch(() => null);
           } else {
             streamUrl = `/api/stream/${encodeURIComponent(song.id)}?quality=${audioQuality}`;
           }
           if (streamUrl) {
-            this.preloadedUrls.set(song.id, streamUrl);
+            while (this.preloadedUrls.size >= 50) {
+              this.preloadedUrls.delete(this.preloadedUrls.keys().next().value);
+            }
+            this.preloadedUrls.set(song.id, { url: streamUrl, ts: Date.now() });
           }
         }
-
-        if (streamUrl) {
-          if (slot === 0 && typeof DualBufferEngine !== 'undefined') {
-            DualBufferEngine.prebufferNext(song);
-          }
-          try {
-            const slotAudio = this.audioSlots[slot];
-            if (slotAudio && slotAudio.src !== streamUrl) {
-              slotAudio.src = streamUrl;
-              slotAudio.load();
-            }
-          } catch (e) {}
+        if (streamUrl && item.slot === 0) {
+          DualBufferEngine.prebufferNext(song);
         }
       }
     },
 
     getResolvedUrl(songId) {
-      return this.preloadedUrls.get(songId) || null;
+      const entry = this.preloadedUrls.get(songId);
+      if (!entry) return null;
+      if (typeof entry === 'string') return entry;
+      if (Date.now() - entry.ts > 30 * 60 * 1000) {
+        this.preloadedUrls.delete(songId);
+        return null;
+      }
+      return entry.url;
     }
   };
 
@@ -11200,7 +11226,7 @@
           if (data && data.hasUpdate && data.apkUrl && data.apkAvailable !== false) {
             if (interactive) {
               const confirmMsg = `New MusicFlow Update Available!\n\nVersion: ${data.version}\n\n1-Click Install now?`;
-              if (confirm(confirmMsg)) {
+              if (await showConfirmDialog({ title: 'Update Available', message: confirmMsg, confirmText: 'Install Update' })) {
                 window.MusicFlowAndroid.installAppUpdate(data.apkUrl);
               }
             }
@@ -11209,12 +11235,12 @@
           }
         } else {
           if (interactive) {
-            toast('🚀 Updating MusicFlow Web App in 1-Click...');
+            toast('🚀 Refreshing MusicFlow Web App...');
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
               navigator.serviceWorker.controller.postMessage({ action: 'skipWaiting' });
             }
             setTimeout(() => {
-              window.location.reload(true);
+              window.location.reload();
             }, 600);
           }
         }
@@ -11594,7 +11620,7 @@
         await this._searchAndRender(songs);
       } catch(e) {
         const grid = $('#aiDiscoverGrid');
-        if (grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;"><p style="color:var(--text-muted);margin-bottom:12px;">AI Error: ${e.message}</p><p style="font-size:12px;color:var(--text-muted);">Check your Gemini API key in Settings</p></div>`;
+        if (grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;"><p style="color:var(--text-muted);margin-bottom:12px;">AI Error: ${esc(e && e.message ? e.message : 'Unknown error')}</p><p style="font-size:12px;color:var(--text-muted);">Check your Gemini API key in Settings</p></div>`;
       }
     },
 
@@ -12108,8 +12134,9 @@
       if (!songs || !songs.length) {
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;">
           <p style="color:var(--text-muted);margin-bottom:12px;">Could not load trending. Tap Retry.</p>
-          <button onclick="TrendingManager.load('${region}')" style="background:var(--accent);color:#000;border:none;padding:8px 20px;border-radius:20px;cursor:pointer;font-weight:600;">Retry</button>
+          <button type="button" class="trending-retry-btn" style="background:var(--accent);color:#000;border:none;padding:8px 20px;border-radius:20px;cursor:pointer;font-weight:600;min-height:44px;">Retry</button>
         </div>`;
+        grid.querySelector('.trending-retry-btn')?.addEventListener('click', () => this.load(region));
       } else {
         this._renderWithTrend(grid, songs);
       }
@@ -12132,6 +12159,36 @@
   // Expose globally for retry button
   window.TrendingManager = TrendingManager;
 
+  /* ----- Offline/Online Banner & Sync Resilience ----- */
+  const NetworkBanner = {
+    el: null,
+    init() {
+      const update = () => {
+        if (!navigator.onLine) {
+          if (!this.el) {
+            this.el = document.createElement('div');
+            this.el.className = 'mf-offline-banner';
+            this.el.setAttribute('role', 'status');
+            this.el.setAttribute('aria-live', 'polite');
+            this.el.innerHTML = `<span>📡 You are offline — Downloaded &amp; Local songs still play</span> <button type="button" class="mf-offline-lib-btn">Offline Library</button>`;
+            this.el.querySelector('.mf-offline-lib-btn')?.addEventListener('click', () => {
+              navigateTo('library');
+            });
+            document.body.appendChild(this.el);
+          }
+          this.el.style.display = 'flex';
+        } else {
+          if (this.el) this.el.style.display = 'none';
+          if (typeof Storage !== 'undefined' && Storage.flush) Storage.flush();
+        }
+      };
+      window.addEventListener('online', update);
+      window.addEventListener('offline', update);
+      update();
+    }
+  };
+
   /* ----- Start ----- */
   init();
+  NetworkBanner.init();
 })();

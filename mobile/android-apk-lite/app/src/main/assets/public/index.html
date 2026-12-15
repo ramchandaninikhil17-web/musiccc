@@ -85,7 +85,7 @@
 
       <!-- Top bar (search + actions) -->
       <header class="top-bar" id="topBar">
-        <button class="mobile-menu-btn" id="mobileMenuBtn">
+        <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
 
@@ -96,14 +96,14 @@
             <span class="mobile-brand-title" id="mobilePageTitle">MusicFlow</span>
           </div>
           <div class="mobile-brand-right">
-            <button class="mobile-header-btn mobile-ruby-btn" id="mobileRubyBtn" type="button" title="Ruby Voice Assistant (Always Listening: 'Hey Ruby')">
+            <button class="mobile-header-btn mobile-ruby-btn" id="mobileRubyBtn" type="button" title="Ruby Voice Assistant (Always Listening: 'Hey Ruby')" aria-label="Ruby Voice Assistant (Always Listening: 'Hey Ruby')">
               <span class="ruby-pulse-ring"></span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
             </button>
-            <button class="mobile-header-btn" id="mobileSearchQuickBtn" type="button" title="Search">
+            <button class="mobile-header-btn" id="mobileSearchQuickBtn" type="button" title="Search" aria-label="Search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
             </button>
-            <button class="mobile-header-btn" id="mobileSettingsQuickBtn" type="button" title="Settings">
+            <button class="mobile-header-btn" id="mobileSettingsQuickBtn" type="button" title="Settings" aria-label="Settings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
           </div>
@@ -121,14 +121,14 @@
               <span class="di-artist" id="diArtist">Ready to Play</span>
             </div>
             <div class="di-actions">
-              <button class="di-action-btn" id="diPlayPauseBtn" title="Play/Pause">
+              <button class="di-action-btn" id="diPlayPauseBtn" title="Play/Pause" aria-label="Play/Pause">
                 <svg class="di-play-icon" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                 <svg class="di-pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
               </button>
-              <button class="di-action-btn" id="diNextBtn" title="Next Track">
+              <button class="di-action-btn" id="diNextBtn" title="Next Track" aria-label="Next Track">
                 <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"/></svg>
               </button>
-              <button class="di-action-btn" id="diEqBtn" title="10-Band Equalizer">
+              <button class="di-action-btn" id="diEqBtn" title="10-Band Equalizer" aria-label="10-Band Equalizer">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
               </button>
             </div>
@@ -143,10 +143,10 @@
               <span class="smp-icon">🎤</span>
               <span class="smp-label">Lyrics</span>
             </button>
-            <button class="search-clear" id="searchClear" title="Clear">
+            <button class="search-clear" id="searchClear" title="Clear" aria-label="Clear">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
-            <button class="search-mic-btn" id="searchMicBtn" title="Voice Search with Ruby" type="button">
+            <button class="search-mic-btn" id="searchMicBtn" title="Voice Search with Ruby" type="button" aria-label="Voice Search with Ruby">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
             </button>
             <div class="search-loading" id="searchLoading"><div class="spinner"></div></div>
@@ -157,7 +157,7 @@
 
         <div class="top-bar-actions">
           <!-- Play or Download from YouTube Link Button -->
-          <button class="top-btn" id="ytLinkBtn" title="Play or Download from YouTube Link (Key: L)">
+          <button class="top-btn" id="ytLinkBtn" title="Play or Download from YouTube Link (Key: L)" aria-label="Play or Download from YouTube Link (Key: L)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
           </button>
           <!-- Voice assistant. VoiceAssistant.init() hides this outright when the
@@ -169,18 +169,18 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
           </button>
           <!-- Always-On-Top PiP Mini Player Button -->
-          <button class="top-btn" id="pipBtnTop" title="Always-On-Top Mini Player for Work (Key: P)">
+          <button class="top-btn" id="pipBtnTop" title="Always-On-Top Mini Player for Work (Key: P)" aria-label="Always-On-Top Mini Player for Work (Key: P)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="10" width="8" height="8" rx="1"/></svg>
           </button>
           <!-- Focus / Pomodoro Mode Button -->
-          <button class="top-btn" id="focusModeBtn" title="Pomodoro Focus & Deep Work (Key: F)">
+          <button class="top-btn" id="focusModeBtn" title="Pomodoro Focus & Deep Work (Key: F)" aria-label="Pomodoro Focus & Deep Work (Key: F)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </button>
           <!-- 1-Click App Update Pill -->
           <button class="top-btn update-top-btn" id="appUpdateBtn" title="1-Click App Update (v4.0.0-OLEDPro)" type="button">
             <span>⚡ Update</span>
           </button>
-          <button class="top-btn theme-btn" id="themeToggleBtn" title="Toggle theme">
+          <button class="top-btn theme-btn" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle theme">
             <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
             <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
@@ -410,7 +410,7 @@
           <div class="library-filter-wrap">
             <svg class="lf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <input type="text" id="libraryFilterInput" class="library-filter-input" placeholder="Filter your library — playlists, liked songs, local files" aria-label="Filter library" />
-            <button class="lf-clear" id="libraryFilterClear" title="Clear filter" style="display:none;">
+            <button class="lf-clear" id="libraryFilterClear" title="Clear filter" style="display:none;" aria-label="Clear filter">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
           </div>
@@ -435,7 +435,7 @@
                 <h3>Liked Songs</h3>
                 <p id="likedCount">0 songs</p>
               </div>
-              <button class="lib-play-btn" id="playLikedBtn" title="Play Liked Songs">
+              <button class="lib-play-btn" id="playLikedBtn" title="Play Liked Songs" aria-label="Play Liked Songs">
                 <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               </button>
             </div>
@@ -447,7 +447,7 @@
                 <h3>Downloaded Songs</h3>
                 <p id="downloadedCount">0 songs • Ready for offline playback</p>
               </div>
-              <button class="lib-play-btn" id="playDownloadedBtn" title="Play Downloaded Songs">
+              <button class="lib-play-btn" id="playDownloadedBtn" title="Play Downloaded Songs" aria-label="Play Downloaded Songs">
                 <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               </button>
             </div>
@@ -862,7 +862,7 @@
         <h3>Up Next</h3>
         <div class="queue-actions">
           <button class="queue-clear-btn" id="queueClearBtn">Clear</button>
-          <button class="queue-close-btn" id="queueCloseBtn">
+          <button class="queue-close-btn" id="queueCloseBtn" aria-label="Close queue">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
           </button>
         </div>
@@ -910,7 +910,7 @@
           <div class="np-title" id="npTitle">Not Playing</div>
           <div class="np-channel" id="npChannel">—</div>
         </div>
-        <button class="np-like-btn" id="npLikeBtn" title="Like">
+        <button class="np-like-btn" id="npLikeBtn" title="Like" aria-label="Like">
           <svg class="heart-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           <svg class="heart-filled" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
         </button>
@@ -922,14 +922,14 @@
       <!-- Controls -->
       <div class="np-controls">
         <div class="np-buttons">
-          <button class="np-btn" id="shuffleBtn" title="Shuffle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
-          <button class="np-btn" id="prevBtn" title="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"/></svg></button>
-          <button class="np-btn np-play-btn" id="playPauseBtn" title="Play">
+          <button class="np-btn" id="shuffleBtn" title="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
+          <button class="np-btn" id="prevBtn" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"/></svg></button>
+          <button class="np-btn np-play-btn" id="playPauseBtn" title="Play" aria-label="Play">
             <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             <svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
           </button>
-          <button class="np-btn" id="nextBtn" title="Next"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"/></svg></button>
-          <button class="np-btn" id="repeatBtn" title="Repeat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+          <button class="np-btn" id="nextBtn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"/></svg></button>
+          <button class="np-btn" id="repeatBtn" title="Repeat" aria-label="Repeat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
         </div>
         <div class="np-progress-wrap">
           <span class="np-time" id="npCurrentTime">0:00</span>
@@ -946,26 +946,26 @@
       <!-- Right Controls -->
       <div class="np-right-controls">
         <!-- Always-On-Top PiP Mini Player Button -->
-        <button class="np-btn" id="pipBtn" title="Always-On-Top Mini Player for Work (Key: P)">
+        <button class="np-btn" id="pipBtn" title="Always-On-Top Mini Player for Work (Key: P)" aria-label="Always-On-Top Mini Player for Work (Key: P)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="10" width="8" height="8" rx="1"/></svg>
         </button>
-        <button class="np-btn" id="npFocusBtn" title="Pomodoro Focus & Study Mode (Key: F)">
+        <button class="np-btn" id="npFocusBtn" title="Pomodoro Focus & Study Mode (Key: F)" aria-label="Pomodoro Focus & Study Mode (Key: F)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </button>
-        <button class="np-btn" id="lyricsBtn" title="Lyrics">
+        <button class="np-btn" id="lyricsBtn" title="Lyrics" aria-label="Lyrics">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         </button>
-        <button class="np-btn" id="eqBtn" title="10-Band Equalizer & Bass Boost">
+        <button class="np-btn" id="eqBtn" title="10-Band Equalizer & Bass Boost" aria-label="10-Band Equalizer & Bass Boost">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
         </button>
-        <button class="np-btn" id="sleepTimerBtn" title="Sleep Timer">
+        <button class="np-btn" id="sleepTimerBtn" title="Sleep Timer" aria-label="Sleep Timer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 15 15"/></svg>
           <span class="sleep-badge" id="sleepBadge" style="display:none;"></span>
         </button>
-        <button class="np-btn" id="shareBtn" title="Share">
+        <button class="np-btn" id="shareBtn" title="Share" aria-label="Share">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
         </button>
-        <button class="np-btn" id="downloadBtn" title="Download MP3">
+        <button class="np-btn" id="downloadBtn" title="Download MP3" aria-label="Download MP3">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </button>
         <button class="np-btn" id="qualityBtn" title="Audio Quality">
@@ -974,7 +974,7 @@
         <button class="np-btn speed-toggle-btn" id="speedBtn" title="Playback Speed (1×)">
           <span class="speed-label" id="speedLabel">1×</span>
         </button>
-        <button class="np-btn" id="muteBtn" title="Mute">
+        <button class="np-btn" id="muteBtn" title="Mute" aria-label="Mute">
           <svg class="vol-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
           <svg class="vol-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
         </button>
@@ -1025,14 +1025,14 @@
   <!-- ============ SPOTIFY FULL SCREEN PLAYER MODAL ============ -->
   <div class="spotify-fullscreen-player" id="spotifyFullscreenPlayer" aria-hidden="true">
     <div class="sfp-header">
-      <button class="sfp-collapse-btn" id="sfpCollapseBtn" type="button" title="Collapse player">
+      <button class="sfp-collapse-btn" id="sfpCollapseBtn" type="button" title="Collapse player" aria-label="Collapse player">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="sfp-header-title">
         <span class="sfp-subtitle">PLAYING FROM YOUTUBE</span>
         <span class="sfp-title" id="sfpHeaderTitle">MusicFlow Player</span>
       </div>
-      <button class="sfp-menu-btn" id="sfpMenuBtn" type="button" title="More options">
+      <button class="sfp-menu-btn" id="sfpMenuBtn" type="button" title="More options" aria-label="More options">
         <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
       </button>
     </div>
@@ -1058,7 +1058,7 @@
         <div class="sfp-track-title" id="sfpTitle">Not Playing</div>
         <div class="sfp-track-artist" id="sfpArtist">—</div>
       </div>
-      <button class="sfp-like-btn" id="sfpLikeBtn" type="button" title="Save to Liked Songs">
+      <button class="sfp-like-btn" id="sfpLikeBtn" type="button" title="Save to Liked Songs" aria-label="Save to Liked Songs">
         <svg class="heart-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
         <svg class="heart-filled" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
       </button>
@@ -1080,20 +1080,20 @@
 
     <!-- Big Center Player Controls -->
     <div class="sfp-controls-row">
-      <button class="sfp-btn" id="sfpShuffleBtn" type="button" title="Shuffle">
+      <button class="sfp-btn" id="sfpShuffleBtn" type="button" title="Shuffle" aria-label="Shuffle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
       </button>
-      <button class="sfp-btn sfp-skip-btn" id="sfpPrevBtn" type="button" title="Previous">
+      <button class="sfp-btn sfp-skip-btn" id="sfpPrevBtn" type="button" title="Previous" aria-label="Previous">
         <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.5"/></svg>
       </button>
-      <button class="sfp-play-btn" id="sfpPlayPauseBtn" type="button" title="Play">
+      <button class="sfp-play-btn" id="sfpPlayPauseBtn" type="button" title="Play" aria-label="Play">
         <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         <svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
       </button>
-      <button class="sfp-btn sfp-skip-btn" id="sfpNextBtn" type="button" title="Next">
+      <button class="sfp-btn sfp-skip-btn" id="sfpNextBtn" type="button" title="Next" aria-label="Next">
         <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5"/></svg>
       </button>
-      <button class="sfp-btn" id="sfpRepeatBtn" type="button" title="Repeat">
+      <button class="sfp-btn" id="sfpRepeatBtn" type="button" title="Repeat" aria-label="Repeat">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
       </button>
     </div>
@@ -1142,7 +1142,7 @@
       <div class="mobile-sheet-title" id="mobileSheetTitle">Player controls</div>
 
       <div class="mobile-sheet-volume">
-        <button class="np-btn" id="mobileMuteBtn" title="Mute">
+        <button class="np-btn" id="mobileMuteBtn" title="Mute" aria-label="Mute">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
         </button>
         <input type="range" id="mobileVolumeRange" min="0" max="100" step="1" value="80" aria-label="Volume" />
@@ -1219,7 +1219,7 @@
             <div class="capsule-artist" id="capsuleArtist">Ready to Play</div>
           </div>
         </div>
-        <button class="capsule-icon-btn" id="orbCloseBtn" title="Collapse">
+        <button class="capsule-icon-btn" id="orbCloseBtn" title="Collapse" aria-label="Collapse">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1231,12 +1231,12 @@
 
       <!-- Capsule Controls Row -->
       <div class="capsule-controls">
-        <button class="capsule-ctrl-btn" id="orbPrevBtn" title="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"/></svg></button>
-        <button class="capsule-ctrl-btn capsule-play-btn" id="orbPlayPauseBtn" title="Play/Pause">
+        <button class="capsule-ctrl-btn" id="orbPrevBtn" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="capsule-ctrl-btn capsule-play-btn" id="orbPlayPauseBtn" title="Play/Pause" aria-label="Play/Pause">
           <svg class="orb-play-icon" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           <svg class="orb-pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
         </button>
-        <button class="capsule-ctrl-btn" id="orbNextBtn" title="Next"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="capsule-ctrl-btn" id="orbNextBtn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"/></svg></button>
         <button class="capsule-ctrl-btn capsule-quick-switch-btn" id="orbQuickSwitchBtn" title="⚡ Instant Switch to next track">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span>Quick Switch</span>
@@ -1258,7 +1258,7 @@
   </div>
 
   <!-- ============ FOCUS & POMODORO FLOW MODAL ============ -->
-  <div class="modal-overlay" id="focusModalOverlay" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="focusModalOverlay" style="display:none;">
     <div class="focus-modal-card">
       <button class="modal-close-btn" id="focusModalCloseBtn">&times;</button>
       
@@ -1350,7 +1350,7 @@
   <div class="lyrics-panel" id="lyricsPanel">
     <div class="lyrics-panel-header">
       <h3>Lyrics</h3>
-      <button class="lyrics-close-btn" id="lyricsCloseBtn">
+      <button class="lyrics-close-btn" id="lyricsCloseBtn" aria-label="Close lyrics">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
     </div>
@@ -1360,11 +1360,11 @@
   </div>
 
   <!-- ============ SETTINGS MODAL ============ -->
-  <div class="modal-overlay" id="settingsModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="settingsModal" style="display:none;">
     <div class="modal">
       <div class="modal-header">
         <h3>Settings</h3>
-        <button class="modal-close" id="settingsCloseBtn">
+        <button class="modal-close" id="settingsCloseBtn" aria-label="Close settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1376,14 +1376,14 @@
         <div class="setting-row">
           <div class="setting-info"><span class="setting-label">Accent Color Studio</span><span class="setting-desc">Customize primary UI highlight colors</span></div>
           <div class="accent-color-picker">
-            <button class="accent-dot active" data-color="indigo" style="background:#6366f1;" title="Indigo"></button>
-            <button class="accent-dot" data-color="cyan" style="background:#06b6d4;" title="Cyberpunk Cyan"></button>
-            <button class="accent-dot" data-color="emerald" style="background:#10b981;" title="Emerald Green"></button>
-            <button class="accent-dot" data-color="green" style="background:#1db954;" title="Spotify Green"></button>
-            <button class="accent-dot" data-color="orange" style="background:#f97316;" title="Sunset Orange"></button>
-            <button class="accent-dot" data-color="pink" style="background:#ec4899;" title="Rose Pink"></button>
-            <button class="accent-dot" data-color="purple" style="background:#a855f7;" title="Electric Purple"></button>
-            <button class="accent-dot" data-color="red" style="background:#ef4444;" title="Crimson Red"></button>
+            <button class="accent-dot active" data-color="indigo" style="background:#6366f1;" title="Indigo" aria-label="Indigo"></button>
+            <button class="accent-dot" data-color="cyan" style="background:#06b6d4;" title="Cyberpunk Cyan" aria-label="Cyberpunk Cyan"></button>
+            <button class="accent-dot" data-color="emerald" style="background:#10b981;" title="Emerald Green" aria-label="Emerald Green"></button>
+            <button class="accent-dot" data-color="green" style="background:#1db954;" title="Spotify Green" aria-label="Spotify Green"></button>
+            <button class="accent-dot" data-color="orange" style="background:#f97316;" title="Sunset Orange" aria-label="Sunset Orange"></button>
+            <button class="accent-dot" data-color="pink" style="background:#ec4899;" title="Rose Pink" aria-label="Rose Pink"></button>
+            <button class="accent-dot" data-color="purple" style="background:#a855f7;" title="Electric Purple" aria-label="Electric Purple"></button>
+            <button class="accent-dot" data-color="red" style="background:#ef4444;" title="Crimson Red" aria-label="Crimson Red"></button>
           </div>
         </div>
         <div class="setting-row">
@@ -1444,7 +1444,7 @@
         <div class="setting-row">
           <div class="setting-info">
             <span class="setting-label">🚀 App Version & 1-Click Update <span class="version-badge-pill" id="settingsAppVersionBadge">v4.0.0-OLEDPro</span></span>
-            <span class="setting-desc" id="settingsUpdateDesc">OLED Pro � Spotify-class Charts, Trending, Radio &amp; Speed Control</span>
+            <span class="setting-desc" id="settingsUpdateDesc">OLED Pro — Spotify-class Charts, Trending, Radio &amp; Speed Control</span>
           </div>
           <button class="pill-action-btn" id="settingsCheckUpdateBtn" style="padding:6px 14px; font-size:13px; background:linear-gradient(135deg, #10b981, #06b6d4);">⚡ 1-Click Update</button>
         </div>
@@ -1483,11 +1483,11 @@
   </div>
 
   <!-- ============ CREATE PLAYLIST MODAL ============ -->
-  <div class="modal-overlay" id="playlistModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="playlistModal" style="display:none;">
     <div class="modal">
       <div class="modal-header">
         <h3 id="playlistModalTitle">Create Playlist</h3>
-        <button class="modal-close" id="playlistModalClose">
+        <button class="modal-close" id="playlistModalClose" aria-label="Close create playlist dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1529,11 +1529,11 @@
   </div>
 
   <!-- ============ ADD TO PLAYLIST MODAL ============ -->
-  <div class="modal-overlay" id="addToPlaylistModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="addToPlaylistModal" style="display:none;">
     <div class="modal">
       <div class="modal-header">
         <h3>Add to Playlist</h3>
-        <button class="modal-close" id="addToPlaylistClose">
+        <button class="modal-close" id="addToPlaylistClose" aria-label="Close add to playlist dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1544,14 +1544,14 @@
   </div>
 
   <!-- ============ BATCH IMPORT SONGS MODAL ============ -->
-  <div class="modal-overlay" id="batchImportModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="batchImportModal" style="display:none;">
     <div class="modal modal-large">
       <div class="modal-header">
         <div>
           <h3 class="modal-gradient-title">✨ Batch Import Songs from Text</h3>
           <p class="modal-subtitle">Paste song names or lyrics queries to search & add famous official releases.</p>
         </div>
-        <button class="modal-close" id="batchImportClose">
+        <button class="modal-close" id="batchImportClose" aria-label="Close batch import dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1629,14 +1629,14 @@
   </div>
 
   <!-- ============ PLAYLIST ZIP DOWNLOAD PROGRESS MODAL ============ -->
-  <div class="modal-overlay" id="playlistDlModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="playlistDlModal" style="display:none;">
     <div class="modal">
       <div class="modal-header">
         <div>
           <h3 class="modal-gradient-title">⬇️ Downloading Playlist</h3>
           <p class="modal-subtitle" id="playlistDlSubtitle">Converting each track to MP3, then bundling them into one zip file.</p>
         </div>
-        <button class="modal-close" id="playlistDlClose" title="Hide">
+        <button class="modal-close" id="playlistDlClose" title="Hide" aria-label="Hide">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1665,14 +1665,14 @@
   </div>
 
   <!-- ============ 10-BAND GRAPHIC EQUALIZER MODAL ============ -->
-  <div class="modal-overlay" id="eqModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="eqModal" style="display:none;">
     <div class="modal modal-large">
       <div class="modal-header">
         <div>
           <h3 class="modal-gradient-title">🎛️ 10-Band Audio Equalizer & Sound FX</h3>
           <p class="modal-subtitle">Web Audio DSP — Adjust frequencies, Bass Boost, and 3D Spatial Surround Audio.</p>
         </div>
-        <button class="modal-close" id="eqCloseBtn">
+        <button class="modal-close" id="eqCloseBtn" aria-label="Close equalizer dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1747,11 +1747,11 @@
   </div>
 
   <!-- ============ SMART SLEEP TIMER MODAL ============ -->
-  <div class="modal-overlay" id="sleepModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="sleepModal" style="display:none;">
     <div class="modal">
       <div class="modal-header">
         <h3>⏲️ Smart Sleep Timer</h3>
-        <button class="modal-close" id="sleepCloseBtn">
+        <button class="modal-close" id="sleepCloseBtn" aria-label="Close sleep timer dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1775,14 +1775,14 @@
   </div>
 
   <!-- ============ AI MOOD QUESTIONNAIRE MODAL ============ -->
-  <div class="modal-overlay" id="moodQuestionnaireModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="moodQuestionnaireModal" style="display:none;">
     <div class="modal modal-large mood-modal">
       <div class="modal-header">
         <div>
           <h3 class="modal-gradient-title">🎭 AI Mood & Vibe Questionnaire</h3>
           <p class="modal-subtitle">Answer a few quick questions and get a perfectly tailored playlist.</p>
         </div>
-        <button class="modal-close" id="moodModalCloseBtn">
+        <button class="modal-close" id="moodModalCloseBtn" aria-label="Close mood selector dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -1885,14 +1885,14 @@
   </div>
 
   <!-- ============ DOWNLOAD OPTIONS MODAL ============ -->
-  <div class="modal-overlay" id="downloadOptionsModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="downloadOptionsModal" style="display:none;">
     <div class="modal dl-options-modal">
       <div class="modal-header">
         <div>
           <h3 class="modal-gradient-title">⬇️ Download</h3>
           <p class="modal-subtitle dl-song-title" id="dlSongTitle">Song Title</p>
         </div>
-        <button class="modal-close" id="dlModalClose" title="Close">
+        <button class="modal-close" id="dlModalClose" title="Close" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -2000,14 +2000,14 @@
   </div>
 
   <!-- ============ YOUTUBE LINK MODAL ============ -->
-  <div class="modal-overlay" id="ytLinkModal" style="display:none;">
+  <div class="modal-overlay" role="dialog" aria-modal="true" id="ytLinkModal" style="display:none;">
     <div class="modal yt-link-modal" style="max-width:500px;">
       <div class="modal-header">
         <div>
           <h3 class="modal-gradient-title">🔗 Play or Download YouTube Link</h3>
           <p class="modal-subtitle">Paste any YouTube video, Shorts, or Music URL</p>
         </div>
-        <button class="modal-close" id="ytLinkModalClose" title="Close">
+        <button class="modal-close" id="ytLinkModalClose" title="Close" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -2102,7 +2102,7 @@
   </div>
 
   <!-- Toast Container -->
-  <div class="toast-container" id="toastContainer"></div>
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Audio Element -->
   <!-- Audio Elements for Dual-Buffer Gapless & Crossfade Engine -->
@@ -2122,7 +2122,30 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('/sw.js').then((reg) => {
+          const promptUpdate = (worker) => {
+            if (!worker || document.getElementById('mfSwUpdateToast')) return;
+            const c = document.getElementById('toastContainer');
+            if (!c) return;
+            const t = document.createElement('div');
+            t.id = 'mfSwUpdateToast';
+            t.className = 'toast';
+            t.innerHTML = '<span>✨ App update ready</span> <button type="button" id="mfSwReloadBtn" style="margin-left:8px;padding:4px 12px;border-radius:999px;border:none;background:var(--accent);color:#000;font-weight:700;cursor:pointer;min-height:36px;">Reload</button>';
+            c.appendChild(t);
+            document.getElementById('mfSwReloadBtn')?.addEventListener('click', () => {
+              worker.postMessage({ action: 'skipWaiting' });
+              window.location.reload();
+            });
+          };
+          if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', () => {
+              if (nw.state === 'installed' && navigator.serviceWorker.controller) promptUpdate(nw);
+            });
+          });
+        }).catch(() => {});
       });
     }
   </script>
@@ -2151,7 +2174,7 @@
         <span class="srt-title" id="srtTitle">Song Radio</span>
         <span class="srt-sub">Playing songs similar to current track</span>
       </div>
-      <button class="srt-close" id="srtClose">×</button>
+      <button class="srt-close" id="srtClose" aria-label="Close song radio notification">×</button>
     </div>
   </div>
 
