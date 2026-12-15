@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node server.js",
     "build": "node prepare-binaries.js",
-    "postinstall": "node prepare-binaries.js"
+    "postinstall": "node prepare-binaries.js",
+    "test": "node test/run-node-tests.js"
   },
   "engines": {
     "node": ">=18.0.0"

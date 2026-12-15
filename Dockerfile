@@ -1,7 +1,7 @@
 # Production Dockerfile for MusicFlow
 FROM node:20-slim AS base
 
-# Install system dependencies (curl, python3, ffmpeg for fallback)
+# Install system dependencies (curl, python3, ffmpeg)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     python3 \
@@ -13,27 +13,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Copy package manifests and prepare-binaries script
-COPY package*.json prepare-binaries.js ./
+COPY package*.json prepare-binaries.js version.json ./
 
-# Install production dependencies (skipping scripts here since we run prepare-binaries explicitly next)
+# Install production dependencies
 RUN npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts
 
-# Copy application source code
-COPY . .
+# Copy runtime application files only
+COPY server.js ./
+COPY lib ./lib
+COPY public ./public
 
-# Run pre-build binary preparation (downloads Linux yt-dlp & sets executable permissions)
-RUN node prepare-binaries.js
+# Download Linux yt-dlp binary strictly during image build
+RUN node prepare-binaries.js --strict
 
-# Ensure data directory exists
-RUN mkdir -p /app/data
+# Ensure writable data directory owned by non-root user
+RUN mkdir -p /app/data /app/temp_downloads && chown -R node:node /app
+USER node
 
-# Expose default port
 EXPOSE 3000
 
-# Set environment
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
 
-# Start server
 CMD ["node", "server.js"]
