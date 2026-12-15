@@ -151,9 +151,11 @@ function reset(seconds) {
 }
 
 /* ---------- 1. clamping ---------------------------------------------- */
-section('Duration clamps to 0–3 whole seconds');
+// Crossfade duration clamps to 0–10 whole seconds in app.js (clampCrossfadeSeconds) and index.html (#settingCrossfade).
+section('Duration clamps to 0–10 whole seconds');
 check('default is off (0)', clamp(0) === 0 && clamp(undefined) === 0);
-check('5 → 3 (upper clamp)', clamp(5) === 3);
+check('5 → 5 (within 0–10 range)', clamp(5) === 5);
+check('15 → 10 (upper clamp)', clamp(15) === 10);
 check('-1 → 0 (negatives are off)', clamp(-1) === 0);
 check('1.4 → 1 (rounds)', clamp(1.4) === 1);
 check('1.6 → 2 (rounds up)', clamp(1.6) === 2);

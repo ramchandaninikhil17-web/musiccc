@@ -27,7 +27,7 @@ if [ -z "$FF" ] || [ -z "$FP" ]; then
 fi
 
 rm -rf "$RUN"; mkdir -p "$RUN/data"
-cp "$SRC/server.js" "$SRC/package.json" "$RUN/"
+cp "$SRC/server.js" "$SRC/package.json" "$SRC/version.json" "$RUN/"
 cp -r "$SRC/lib" "$SRC/public" "$RUN/"
 ln -s "$SRC/node_modules" "$RUN/node_modules"
 cp "$SRC/test/fixtures/smart-yt-dlp.sh" "$RUN/yt-dlp"; chmod +x "$RUN/yt-dlp"

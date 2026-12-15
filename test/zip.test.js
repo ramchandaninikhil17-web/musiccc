@@ -128,17 +128,40 @@ function readStoredZip(zipPath) {
   check('archive was created', fs.existsSync(zipPath) && size > 0, `size=${size}`);
   check('reported size matches stat', size === fs.statSync(zipPath).size);
 
-  // --- the real test: does unzip accept it? ----------------------------
+  // --- the real test: does an independent ZIP reader accept it? --------
   let testOut = '';
   let unzipOk = true;
+  let validatorLabel = 'unzip -t reports no errors';
   try {
     testOut = execFileSync('unzip', ['-t', zipPath], { encoding: 'utf8' });
+    unzipOk = /No errors detected/i.test(testOut);
   } catch (err) {
-    unzipOk = false;
-    testOut = `${err.message}\n${err.stdout || ''}${err.stderr || ''}`;
+    if (err && err.code === 'ENOENT') {
+      // Fallback on Windows/environments without Info-ZIP `unzip`
+      validatorLabel = 'System.IO.Compression / Python zipfile verifies archive integrity';
+      try {
+        testOut = execFileSync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-Command',
+            'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+            '$z=[System.IO.Compression.ZipFile]::OpenRead($env:MF_ZIP_TEST); ' +
+            'try { $n=$z.Entries.Count; foreach($e in $z.Entries){ $s=$e.Open(); try { $buf=New-Object byte[] 8192; while($s.Read($buf,0,$buf.Length) -gt 0){} } finally { $s.Dispose() } }; Write-Output "OK:$n" } finally { $z.Dispose() }',
+          ],
+          { encoding: 'utf8', env: { ...process.env, MF_ZIP_TEST: zipPath } },
+        );
+        unzipOk = /^OK:\d+/m.test(testOut);
+      } catch (psErr) {
+        unzipOk = false;
+        testOut = `${psErr.message}\n${psErr.stdout || ''}${psErr.stderr || ''}`;
+      }
+    } else {
+      unzipOk = false;
+      testOut = `${err.message}\n${err.stdout || ''}${err.stderr || ''}`;
+    }
   }
-  check('unzip -t reports no errors', unzipOk && /No errors detected/i.test(testOut),
-    testOut.trim().split('\n').slice(-3).join(' | '));
+  check(validatorLabel, unzipOk, testOut.trim().split('\n').slice(-3).join(' | '));
 
   // Entry count and names come from our own central-directory parse rather
   // than the `unzip`/`zipinfo` CLI: those ignore the UTF-8 flag (bit 11) and

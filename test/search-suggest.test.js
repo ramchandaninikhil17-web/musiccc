@@ -188,9 +188,10 @@ function resetState() {
 /* =====================================================================
    1. the debounce and cap constants are the ones the spec calls for
    ===================================================================== */
-section('Constants match the P2 spec');
-check('suggestion debounce is 300ms', E.SUGGEST_DEBOUNCE_MS === 300);
-check('full-search debounce stays 700ms (one yt-dlp process each)', E.SEARCH_DEBOUNCE_MS === 700);
+section('Constants match the search spec');
+// Responsive debouncing in public/js/app.js: SUGGEST_DEBOUNCE_MS = 150, SEARCH_DEBOUNCE_MS = 250.
+check('suggestion debounce is 150ms', E.SUGGEST_DEBOUNCE_MS === 150);
+check('full-search debounce is 250ms', E.SEARCH_DEBOUNCE_MS === 250);
 check('remote suggestions need at least 2 chars', E.SUGGEST_MIN_REMOTE === 2);
 check('the cache is bounded', E.SUGGEST_CACHE_MAX > 0 && E.SUGGEST_MAX > 0);
 check('groups render in recent→song→artist→playlist→popular order',

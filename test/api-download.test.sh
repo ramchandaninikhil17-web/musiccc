@@ -16,7 +16,7 @@ check() { if [ "$1" = "1" ]; then pass "$2"; else fail "$2" "${3:-}"; fi; }
 
 # ---- isolated copy -------------------------------------------------------
 rm -rf "$RUN"; mkdir -p "$RUN"
-cp "$SRC/server.js" "$SRC/package.json" "$RUN/"
+cp "$SRC/server.js" "$SRC/package.json" "$SRC/version.json" "$RUN/"
 cp -r "$SRC/lib" "$SRC/public" "$RUN/"
 ln -s "$SRC/node_modules" "$RUN/node_modules"
 mkdir -p "$RUN/data"

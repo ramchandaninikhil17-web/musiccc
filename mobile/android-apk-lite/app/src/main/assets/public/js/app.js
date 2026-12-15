@@ -9149,7 +9149,12 @@
 
       if (/^(?:pause|stop|halt|shh|be quiet)(?: it| this| music| the music| playback| playing| the song| the track)?$/.test(t)) return R('pause');
 
-      if (/^(?:resume|continue|unpause|un pause|keep playing|carry on)(?: it| this| music| the music| playing| the song| again)?$/.test(t)) return R('resume');
+      if (/^(?:play|resume|continue|unpause|un pause|keep playing|carry on)(?: it| this| music| the music| playback| playing| the song| again)?$/.test(t)) return R('resume');
+
+      // ── Favorites (must precede generic "shuffle" so "shuffle my liked songs" keeps intent='liked') ──
+      if (/\b(?:liked|favou?rites?)\b/.test(t) && /\b(?:play|start|queue|shuffle|put on|listen to)\b/.test(t)) {
+        return R('liked', { shuffle: /\bshuffle\b/.test(t) });
+      }
 
       // ── Volume Controls ──
       if (/\b(?:volume (?:up|increase|higher|louder)|turn (?:it )?up|louder)\b/.test(t)) return R('volumeUp');
@@ -9194,10 +9199,7 @@
       if (/\b(?:open|fullscreen|maximize) player\b/.test(t)) return R('playerShow');
       if (/\b(?:close|minimize|collapse) player\b/.test(t)) return R('playerHide');
 
-      // ── Actions & Favorites ──
-      if (/\b(?:liked|favou?rites?)\b/.test(t) && /\b(?:play|start|queue|shuffle|put on|listen to)\b/.test(t)) {
-        return R('liked', { shuffle: /\bshuffle\b/.test(t) });
-      }
+      // ── Actions & Playlists ──
       if (/\b(?:download|save) (?:this|this song|the song|audio)\b/.test(t)) return R('downloadAudio');
       if (/\b(?:download|save) video\b/.test(t)) return R('downloadVideo');
       if (/^(?:like|favourite|favorite|heart|love)(?: this| this song| the song| track)?$/.test(t)) return R('likeTrack');
@@ -9228,13 +9230,6 @@
         if (!rest) return R('unknown');
         const lookOnly = /^(?:search for|search|find|look for)$/.test(m[1]);
         return R(lookOnly ? 'lookup' : 'search', { arg: rest.slice(0, 120) });
-      }
-
-      // If user directly said a song/artist name without keyword (e.g., 'kesariya' or 'arijit singh')
-      if (t.length >= 3) {
-        const mood = this.moodOf(t);
-        if (mood) return R('mood', { arg: mood.q, label: mood.label });
-        return R('search', { arg: t.slice(0, 120) });
       }
 
       return R('unknown');
@@ -9375,6 +9370,12 @@
 
     get active() { return this.mode !== 'off'; },
 
+    _ui(method, ...args) {
+      if (typeof RubyVoiceUI !== 'undefined' && typeof RubyVoiceUI[method] === 'function') {
+        RubyVoiceUI[method](...args);
+      }
+    },
+
     init() {
       if (this.inited) return;
       this.inited = true;
@@ -9385,23 +9386,6 @@
       this.heardEl = $('#voiceHudHeard');
 
       const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      this.supported = !!Rec || (typeof window.MusicFlowAndroid !== 'undefined');
-
-      this.always = Storage.get('voiceAlwaysOn', false) === true;
-
-      if (this.btn) this.btn.addEventListener('click', () => this.toggle());
-      if (this.mobileBtn) {
-        this.mobileBtn.addEventListener('click', () => {
-          RubyVoiceUI.open();
-          this.start();
-        });
-      }
-      $('#searchMicBtn')?.addEventListener('click', () => {
-        RubyVoiceUI.open();
-        this.start();
-      });
-      $('#voiceHudClose')?.addEventListener('click', () => this.standDown());
-
       if (Rec) {
         try {
           const rec = new Rec();
@@ -9415,8 +9399,31 @@
           this.rec = rec;
         } catch (err) {
           console.warn('[VoiceAssistant] WebSpeech init error:', err);
+          this.rec = null;
         }
       }
+
+      this.supported = !!this.rec || (typeof window.MusicFlowAndroid !== 'undefined');
+      if (!this.supported) {
+        if (this.btn) this.btn.style.display = 'none';
+        if (this.mobileBtn) this.mobileBtn.style.display = 'none';
+        return;
+      }
+
+      this.always = Storage.get('voiceAlwaysOn', false) === true;
+
+      if (this.btn) this.btn.addEventListener('click', () => this.toggle());
+      if (this.mobileBtn) {
+        this.mobileBtn.addEventListener('click', () => {
+          this._ui('open');
+          this.start();
+        });
+      }
+      $('#searchMicBtn')?.addEventListener('click', () => {
+        this._ui('open');
+        this.start();
+      });
+      $('#voiceHudClose')?.addEventListener('click', () => this.standDown());
 
       this.watchdog = setInterval(() => this.check(), VOICE_WATCHDOG_MS);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) this.check(); });
@@ -9432,11 +9439,11 @@
     },
 
     enable() {
-      if (this.disabled) return;
+      if (!this.supported || this.disabled) return;
       this.setAlways(true);
       VoiceChime.prime();
       this.start();
-      RubyVoiceUI.open();
+      this._ui('open');
       toast('🎙 Always listening — say “Hey Ruby”');
     },
 
@@ -9444,7 +9451,7 @@
       this.setAlways(false);
       this.stop();
       VoiceChime.off();
-      RubyVoiceUI.setListening(false);
+      this._ui('setListening', false);
       toast('🎙 Voice off');
     },
 
@@ -9502,17 +9509,17 @@
     },
 
     start() {
-      if (this.disabled || this.mode === 'command') return;
+      if (!this.supported || this.disabled || this.mode === 'command') return;
       this.restarts = 0;
       this.mode = 'command';
       this.paintButton();
       this.paint('listening', 'Listening…', 'Say “Hey Ruby, play Kesariya”');
-      RubyVoiceUI.setListening(true);
+      this._ui('setListening', true);
       if (!this.openMic()) {
         this.mode = this.always ? 'wake' : 'off';
         this.paintButton();
         this.paint('error', 'Mic is busy', 'Trying again in a moment');
-        RubyVoiceUI.setListening(false);
+        this._ui('setListening', false);
         this.autoHide();
         if (this.always) this.scheduleRestart(VOICE_BACKOFF_MS);
         return;
@@ -9554,7 +9561,7 @@
       this.clearTimer('idleTimer');
       this.clearTimer('restartTimer');
       this.paintButton();
-      RubyVoiceUI.setListening(false);
+      this._ui('setListening', false);
       if (window.MusicFlowAndroid && typeof window.MusicFlowAndroid.stopNativeSpeech === 'function') {
         try { window.MusicFlowAndroid.stopNativeSpeech(); } catch(e) {}
       }
@@ -9572,7 +9579,7 @@
         this.mode = 'wake';
         this.clearTimer('idleTimer');
         this.paintButton();
-        RubyVoiceUI.setListening(false);
+        this._ui('setListening', false);
         if (msg) { this.paint('done', msg, ''); this.autoHide(); }
         else this.hide();
         return;
@@ -9601,9 +9608,9 @@
       if (type === 'onReady') {
         this.sessionOpen = true;
         this.paintButton();
-        RubyVoiceUI.setListening(true);
+        this._ui('setListening', true);
       } else if (type === 'onBeginning') {
-        RubyVoiceUI.setListening(true);
+        this._ui('setListening', true);
       } else if (type === 'onPartial') {
         if (this.mode === 'wake') {
           if (VoiceCommands.wakeStrict(data)) {
@@ -9614,10 +9621,10 @@
           this.paint('listening', 'Listening…', '“' + data + '”');
         }
       } else if (type === 'onResult') {
-        RubyVoiceUI.setListening(false);
+        this._ui('setListening', false);
         this.handle(data);
       } else if (type === 'onError') {
-        RubyVoiceUI.setListening(false);
+        this._ui('setListening', false);
         if (this.mode !== 'wake') {
           this.onError({ error: data });
         }
@@ -9656,7 +9663,7 @@
       this.turn++;
       this.paintButton();
       VoiceChime.wake();
-      RubyVoiceUI.open();
+      this._ui('open');
       this.paint('listening', 'Listening…', 'Go ahead, I am listening…');
       this.armIdle();
     },
@@ -9667,14 +9674,14 @@
       if (cmd.intent === 'wake') {
         this.armIdle();
         this.paint('listening', 'Listening…', 'Go ahead');
-        RubyVoiceUI.open();
+        this._ui('open');
         return;
       }
 
       const turn = ++this.turn;
       this.paint('working', 'Working…', '“' + text + '”');
-      RubyVoiceUI.setTranscript('“' + text + '”');
-      RubyVoiceUI.setListening(false);
+      this._ui('setTranscript', '“' + text + '”');
+      this._ui('setListening', false);
 
       if (this.always && this.mode !== 'off') {
         this.mode = 'wake';
@@ -9699,7 +9706,7 @@
 
       if (turn === this.turn) {
         this.paint(cmd.intent === 'unknown' ? 'error' : 'done', msg, '“' + text + '”');
-        RubyVoiceUI.setResponse(msg);
+        this._ui('setResponse', msg);
         this.autoHide();
       }
       toast('💎 ' + msg);
@@ -9737,20 +9744,18 @@
           return 'Starting your radio';
 
         case 'volumeUp': {
-          const cur = (audioPlayer ? audioPlayer.volume : 0.8);
+          const cur = (typeof volume === 'number' ? volume : 0.8);
           const next = Math.min(1.0, Math.round((cur + 0.15) * 100) / 100);
           if (typeof setVolume === 'function') setVolume(next);
-          else if (audioPlayer) audioPlayer.volume = next;
           const pct = Math.round(next * 100);
           this.speak(`Volume ${pct}%`);
           return `Volume set to ${pct}%`;
         }
 
         case 'volumeDown': {
-          const cur = (audioPlayer ? audioPlayer.volume : 0.8);
+          const cur = (typeof volume === 'number' ? volume : 0.8);
           const next = Math.max(0.0, Math.round((cur - 0.15) * 100) / 100);
           if (typeof setVolume === 'function') setVolume(next);
-          else if (audioPlayer) audioPlayer.volume = next;
           const pct = Math.round(next * 100);
           this.speak(`Volume ${pct}%`);
           return `Volume set to ${pct}%`;
@@ -9760,21 +9765,18 @@
           const pct = Math.max(0, Math.min(100, cmd.val));
           const vol = pct / 100;
           if (typeof setVolume === 'function') setVolume(vol);
-          else if (audioPlayer) audioPlayer.volume = vol;
           this.speak(`Volume ${pct}%`);
           return `Volume set to ${pct}%`;
         }
 
         case 'mute': {
           if (typeof setVolume === 'function') setVolume(0);
-          else if (audioPlayer) audioPlayer.volume = 0;
           this.speak('Muted');
           return 'Muted';
         }
 
         case 'unmute': {
           if (typeof setVolume === 'function') setVolume(0.8);
-          else if (audioPlayer) audioPlayer.volume = 0.8;
           this.speak('Unmuted');
           return 'Unmuted';
         }
@@ -9984,7 +9986,7 @@
         case 'help': {
           const h = 'You can ask me to play any song or artist, like Kesariya or Arijit Singh. You can say pause, next, volume up, show lyrics, open queue, sleep timer, or shuffle.';
           this.speak(h);
-          RubyVoiceUI.open();
+          this._ui('open');
           return h;
         }
 
@@ -10041,7 +10043,7 @@
         this.disabled = true;
         this.closeMic();
         this.paint('error', 'Microphone blocked', 'Allow mic access in settings');
-        RubyVoiceUI.setResponse('Microphone blocked — allow access in settings');
+        this._ui('setResponse', 'Microphone blocked — allow access in settings');
         this.autoHide();
         toast('🎙 Microphone blocked — allow access to use voice');
         return;
@@ -10109,9 +10111,9 @@
         if (this.stateEl) this.stateEl.textContent = stateText;
         if (this.heardEl && heard !== undefined) this.heardEl.textContent = heard;
       }
-      RubyVoiceUI.setTranscript(heard || stateText);
-      RubyVoiceUI.setResponse(stateText);
-      RubyVoiceUI.setListening(state === 'listening');
+      this._ui('setTranscript', heard || stateText);
+      this._ui('setResponse', stateText);
+      this._ui('setListening', state === 'listening');
     },
 
     autoHide() {

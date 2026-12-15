@@ -26,9 +26,9 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const js = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
-const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'public', 'css', 'style.css'), 'utf8');
+const js = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8').replace(/\r\n/g, '\n');
+const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const css = fs.readFileSync(path.join(root, 'public', 'css', 'style.css'), 'utf8').replace(/\r\n/g, '\n');
 
 let failures = 0;
 const check = (label, cond, detail) => {
@@ -253,8 +253,9 @@ check('quality dropdown is initialised from the stored value',
 // this file exists to catch — the slider moves, the label lies, nothing fades.
 check('#settingCrossfade exists in Settings', html.includes('id="settingCrossfade"'));
 check('#crossfadeValLabel exists next to it', html.includes('id="crossfadeValLabel"'));
-check('the crossfade slider is range-bounded to 0–3 in the markup',
-  /id="settingCrossfade"[^>]*min="0"[^>]*max="3"/.test(html));
+// index.html and clampCrossfadeSeconds allow 0–10 seconds.
+check('the crossfade slider is range-bounded to 0–10 in the markup',
+  /id="settingCrossfade"[^>]*min="0"[^>]*max="10"/.test(html));
 check('#settingCrossfade is bound in app.js', /#settingCrossfade'\)/.test(js));
 // 'change' only fires on release, so the label would lag the thumb.
 check("#settingCrossfade listens on 'input', not 'change'",

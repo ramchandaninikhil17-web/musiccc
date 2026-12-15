@@ -1,0 +1,89 @@
+name: MusicFlow CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  node-tests:
+    name: Node & Web Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies (ignore binary postinstall in CI)
+        run: npm ci --ignore-scripts
+      - name: Syntax check JavaScript sources
+        shell: bash
+        run: |
+          node --check server.js
+          node --check public/js/app.js
+          node --check public/sw.js
+          for f in lib/*.js lib/*/*.js scripts/*.js; do
+            node --check "$f"
+          done
+      - name: Run standalone Node test suites
+        run: npm test
+      - name: Build production web bundle
+        run: npm run build:web
+
+  e2e-shell:
+    name: Linux Shell End-to-End Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install ffmpeg for video download checks
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg unzip
+      - name: Install npm packages
+        run: npm ci --ignore-scripts
+      - name: Run full shell + Node integration suite
+        run: bash test/run-all.sh
+
+  desktop-build:
+    name: Windows Desktop Build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build MusicFlow.csproj (Release)
+        run: dotnet build desktop/MusicFlow.csproj -c Release
+
+  android-check:
+    name: Android APK Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('mobile/android-apk-lite/**/*.gradle*', 'mobile/android-apk-lite/gradle/wrapper/**') }}
+      - name: Grant execute permission for gradlew
+        run: chmod +x mobile/android-apk-lite/gradlew
+      - name: Run Android lintDebug and unit tests
+        working-directory: mobile/android-apk-lite
+        run: ./gradlew lintDebug testDebugUnitTest --no-daemon
