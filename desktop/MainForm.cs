@@ -1,0 +1,640 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace MusicFlowLite;
+
+internal sealed class MainForm : Form
+{
+    private static readonly Color OledBlack = Color.FromArgb(10, 10, 15);
+    private static readonly Color SurfaceDark = Color.FromArgb(18, 18, 28);
+    private static readonly Color AccentCyan = Color.FromArgb(0, 212, 255);
+
+    private static readonly string StateDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MusicFlowLite");
+    private static readonly string WindowStateFile = Path.Combine(StateDir, "window.json");
+    private static readonly string WebViewUserDataDir = Path.Combine(StateDir, "WebView2");
+
+    private readonly ServerManager _serverManager = new();
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private readonly WebView2 _webView;
+    private readonly Panel _splashPanel;
+    private readonly Label _statusLabel;
+    private readonly Button _retryButton;
+    private NotifyIcon? _trayIcon;
+    private readonly EventWaitHandle _bringToFrontEvent;
+
+    private string? _appDir;
+    private int _activePort;
+    private bool _webViewReady;
+    private bool _allowClose = true;
+    private bool _isFullScreen;
+    private FormBorderStyle _preFullScreenBorder = FormBorderStyle.Sizable;
+    private FormWindowState _preFullScreenState = FormWindowState.Normal;
+    private Rectangle _preFullScreenBounds;
+
+    public MainForm(EventWaitHandle bringToFrontEvent)
+    {
+        _bringToFrontEvent = bringToFrontEvent;
+
+        Text = "MusicFlow";
+        BackColor = OledBlack;
+        ForeColor = Color.White;
+        MinimumSize = new Size(420, 620);
+        StartPosition = FormStartPosition.Manual;
+
+        try
+        {
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        catch { }
+
+        RestoreWindowBounds();
+
+        // Embedded hardware-accelerated WebView2 control
+        _webView = new WebView2
+        {
+            Dock = DockStyle.Fill,
+            DefaultBackgroundColor = OledBlack,
+            Visible = true
+        };
+
+        // Sleek dark splash overlay shown immediately on launch (zero white flash)
+        _splashPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = OledBlack
+        };
+
+        var centerBox = new Panel
+        {
+            Size = new Size(380, 220),
+            BackColor = OledBlack
+        };
+
+        var titleLabel = new Label
+        {
+            Text = "MusicFlow",
+            Font = new Font("Segoe UI", 24f, FontStyle.Bold),
+            ForeColor = Color.White,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Dock = DockStyle.Top,
+            Height = 56
+        };
+
+        var badgeLabel = new Label
+        {
+            Text = "LITE DESKTOP EDITION",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = AccentCyan,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Dock = DockStyle.Top,
+            Height = 24
+        };
+
+        _statusLabel = new Label
+        {
+            Text = "Starting MusicFlow...",
+            Font = new Font("Segoe UI", 10f, FontStyle.Regular),
+            ForeColor = Color.FromArgb(170, 175, 190),
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Dock = DockStyle.Top,
+            Height = 48
+        };
+
+        _retryButton = new Button
+        {
+            Text = "Retry Launch",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = SurfaceDark,
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Size = new Size(140, 36),
+            Visible = false,
+            Cursor = Cursors.Hand
+        };
+        _retryButton.FlatAppearance.BorderColor = AccentCyan;
+        _retryButton.FlatAppearance.BorderSize = 1;
+        _retryButton.Location = new Point((centerBox.Width - _retryButton.Width) / 2, 145);
+        _retryButton.Click += async (_, _) => await StartAppAsync();
+
+        centerBox.Controls.Add(_retryButton);
+        centerBox.Controls.Add(_statusLabel);
+        centerBox.Controls.Add(badgeLabel);
+        centerBox.Controls.Add(titleLabel);
+
+        _splashPanel.Controls.Add(centerBox);
+        _splashPanel.Resize += (_, _) =>
+        {
+            centerBox.Location = new Point(
+                Math.Max(0, (_splashPanel.ClientSize.Width - centerBox.Width) / 2),
+                Math.Max(0, (_splashPanel.ClientSize.Height - centerBox.Height) / 2));
+        };
+
+        Controls.Add(_webView);
+        Controls.Add(_splashPanel);
+        _splashPanel.BringToFront();
+
+        Shown += async (_, _) =>
+        {
+            InitializeTrayIcon();
+            await StartAppAsync();
+        };
+        FormClosing += OnFormClosing;
+        StartBringToFrontListener();
+    }
+
+    private void InitializeTrayIcon()
+    {
+        if (_trayIcon != null) return;
+        var trayMenu = new ContextMenuStrip();
+        trayMenu.Items.Add("Show MusicFlow", null, (_, _) => RestoreAndFocus());
+        trayMenu.Items.Add("Minimize to Tray", null, (_, _) => HideToTray());
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Reload Player", null, (_, _) => _webView.CoreWebView2?.Reload());
+        trayMenu.Items.Add("Open in Default Browser", null, (_, _) => OpenInDefaultBrowser());
+        trayMenu.Items.Add("Restart Audio Engine", null, async (_, _) => await RestartEngineAsync());
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Exit MusicFlow", null, (_, _) => ExitCompletely());
+
+        _trayIcon = new NotifyIcon
+        {
+            Icon = Icon ?? SystemIcons.Application,
+            Text = "MusicFlow Lite",
+            ContextMenuStrip = trayMenu,
+            Visible = true
+        };
+        _trayIcon.DoubleClick += (_, _) => RestoreAndFocus();
+        _trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) RestoreAndFocus();
+        };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        EnableDarkTitleBar(Handle);
+    }
+
+    private void StartBringToFrontListener()
+    {
+        var thread = new Thread(() =>
+        {
+            while (!_lifetimeCts.IsCancellationRequested)
+            {
+                try
+                {
+                    if (_bringToFrontEvent.WaitOne(500))
+                    {
+                        if (!IsDisposed)
+                        {
+                            BeginInvoke(RestoreAndFocus);
+                        }
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch { }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "BringToFrontListener"
+        };
+        thread.Start();
+    }
+
+    private async Task StartAppAsync()
+    {
+        _retryButton.Visible = false;
+        SetStatus("Locating MusicFlow engine...");
+
+        _appDir = _serverManager.ResolveAppDirectory(promptIfMissing: true);
+        if (string.IsNullOrEmpty(_appDir))
+        {
+            SetError("Could not find server.js. Place MusicFlow.exe in the MusicFlow folder.");
+            return;
+        }
+
+        try
+        {
+            // Boot Node.js backend and initialize WebView2 in parallel for ultra-fast launch
+            var webViewTask = EnsureWebViewInitializedAsync();
+            var serverTask = _serverManager.EnsureRunningAsync(_appDir, SetStatus, _lifetimeCts.Token);
+
+            await Task.WhenAll(webViewTask, serverTask);
+
+            var serverResult = await serverTask;
+            _activePort = serverResult.Port;
+
+            if (_webViewReady && _webView.CoreWebView2 != null)
+            {
+                SetStatus("Opening MusicFlow...");
+                _webView.CoreWebView2.Navigate($"http://localhost:{_activePort}/?autoplay=1");
+            }
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            // Graceful fallback if WebView2 runtime isn't present on another machine
+            if (_activePort == 0 && _appDir != null)
+            {
+                try
+                {
+                    var res = await _serverManager.EnsureRunningAsync(_appDir, SetStatus, _lifetimeCts.Token);
+                    _activePort = res.Port;
+                }
+                catch { }
+            }
+
+            if (_activePort != 0)
+            {
+                OpenInDefaultBrowser();
+                _allowClose = true;
+                Close();
+            }
+            else
+            {
+                SetError("Microsoft Edge WebView2 Runtime is not installed on this PC.");
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            SetError(ex.Message);
+        }
+    }
+
+    private async Task EnsureWebViewInitializedAsync()
+    {
+        if (_webViewReady && _webView.CoreWebView2 != null) return;
+
+        Directory.CreateDirectory(WebViewUserDataDir);
+
+        // Lite performance + full localhost feature parity flags:
+        // - autoplay without gesture (instant resume)
+        // - no background timer throttling (zero audio stutter when minimized)
+        // - single lightweight renderer + disabled Edge bloat (sync, translate, extensions, hints)
+        const string browserArgs =
+            "--autoplay-policy=no-user-gesture-required " +
+            "--disable-background-timer-throttling " +
+            "--disable-renderer-backgrounding " +
+            "--disable-backgrounding-occluded-windows " +
+            "--disable-features=Translate,msEdgeAccountConsistency,msEdgeAutofillServerCommunication,msImplicitSignin,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion,BackForwardCache,msSmartScreenProtection,msWebOOUI " +
+            "--disable-extensions " +
+            "--disable-sync " +
+            "--disable-background-networking " +
+            "--disable-component-update " +
+            "--disable-default-apps " +
+            "--disable-domain-reliability " +
+            "--disable-client-side-phishing-detection " +
+            "--disable-site-isolation-trials " +
+            "--renderer-process-limit=1 " +
+            "--js-flags=--max-old-space-size=256";
+
+        var envOptions = new CoreWebView2EnvironmentOptions(browserArgs);
+        var env = await CoreWebView2Environment.CreateAsync(null, WebViewUserDataDir, envOptions);
+        await _webView.EnsureCoreWebView2Async(env);
+
+        var core = _webView.CoreWebView2 ?? throw new InvalidOperationException("WebView2 failed to initialize.");
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsSwipeNavigationEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = true;
+        core.Settings.AreDefaultContextMenusEnabled = true;
+        core.Settings.AreDevToolsEnabled = true;
+        core.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
+
+        // Auto-grant Microphone (for "Hey Ruby" voice assistant), Clipboard, Notifications on localhost
+        core.PermissionRequested += (_, args) =>
+        {
+            if (IsLocalhostUri(args.Uri) && (
+                args.PermissionKind == CoreWebView2PermissionKind.Microphone ||
+                args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead ||
+                args.PermissionKind == CoreWebView2PermissionKind.Notifications))
+            {
+                args.State = CoreWebView2PermissionState.Allow;
+                args.Handled = true;
+            }
+        };
+
+        // Route external links to default browser; keep localhost inside the app
+        core.NewWindowRequested += (_, args) =>
+        {
+            if (IsLocalhostUri(args.Uri))
+            {
+                args.Handled = true;
+                core.Navigate(args.Uri);
+                return;
+            }
+
+            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                args.Handled = true;
+                try
+                {
+                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                }
+                catch { }
+            }
+        };
+
+        // HTML5 Fullscreen video / fullscreen player support
+        core.ContainsFullScreenElementChanged += (_, _) =>
+        {
+            BeginInvoke(() => SetFullScreen(core.ContainsFullScreenElement));
+        };
+
+        // Hide splash screen as soon as MusicFlow finishes initial navigation
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (IsLocalhostUri(core.Source))
+            {
+                if (args.IsSuccess)
+                {
+                    _splashPanel.Visible = false;
+                    _webView.Focus();
+                    TrimProcessMemory();
+                }
+                else
+                {
+                    SetError($"Could not load MusicFlow (Error: {args.WebErrorStatus}).");
+                }
+            }
+        };
+
+        core.DocumentTitleChanged += (_, _) =>
+        {
+            string title = core.DocumentTitle;
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                Text = title.Contains("MusicFlow", StringComparison.OrdinalIgnoreCase)
+                    ? title
+                    : $"{title} — MusicFlow";
+            }
+        };
+
+        // Recover gracefully if a renderer process crashes
+        core.ProcessFailed += (_, args) =>
+        {
+            if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+            {
+                BeginInvoke(() =>
+                {
+                    if (_activePort != 0)
+                    {
+                        _webView.CoreWebView2?.Navigate($"http://localhost:{_activePort}/");
+                    }
+                });
+            }
+        };
+
+        _webViewReady = true;
+    }
+
+    private static bool IsLocalhostUri(string? rawUri)
+    {
+        if (string.IsNullOrEmpty(rawUri)) return false;
+        if (!Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)) return false;
+        return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SetFullScreen(bool enable)
+    {
+        if (_isFullScreen == enable) return;
+        _isFullScreen = enable;
+
+        if (enable)
+        {
+            _preFullScreenBorder = FormBorderStyle;
+            _preFullScreenState = WindowState;
+            _preFullScreenBounds = Bounds;
+
+            FormBorderStyle = FormBorderStyle.None;
+            WindowState = FormWindowState.Normal;
+            Bounds = Screen.FromHandle(Handle).Bounds;
+        }
+        else
+        {
+            FormBorderStyle = _preFullScreenBorder;
+            WindowState = _preFullScreenState;
+            if (_preFullScreenState == FormWindowState.Normal)
+            {
+                Bounds = _preFullScreenBounds;
+            }
+        }
+    }
+
+    private void SetStatus(string text)
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(() => SetStatus(text));
+            return;
+        }
+        _statusLabel.ForeColor = Color.FromArgb(170, 175, 190);
+        _statusLabel.Text = text;
+    }
+
+    private void SetError(string message)
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(() => SetError(message));
+            return;
+        }
+        _splashPanel.Visible = true;
+        _splashPanel.BringToFront();
+        _statusLabel.ForeColor = Color.FromArgb(255, 110, 120);
+        _statusLabel.Text = message.Length > 180 ? message[..180] + "..." : message;
+        _retryButton.Visible = true;
+    }
+
+    public void RestoreAndFocus()
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(RestoreAndFocus);
+            return;
+        }
+
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+        Activate();
+        BringToFront();
+    }
+
+    private void HideToTray()
+    {
+        Hide();
+    }
+
+    private void OpenInDefaultBrowser()
+    {
+        int port = _activePort != 0 ? _activePort : 3000;
+        try
+        {
+            Process.Start(new ProcessStartInfo($"http://localhost:{port}/") { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private async Task RestartEngineAsync()
+    {
+        if (string.IsNullOrEmpty(_appDir)) return;
+        _splashPanel.Visible = true;
+        _splashPanel.BringToFront();
+        _retryButton.Visible = false;
+        SetStatus("Restarting MusicFlow engine...");
+
+        try
+        {
+            _activePort = await _serverManager.RestartOwnedOrStartNewAsync(_appDir, SetStatus, _lifetimeCts.Token);
+            if (_webViewReady && _webView.CoreWebView2 != null)
+            {
+                _webView.CoreWebView2.Navigate($"http://localhost:{_activePort}/?autoplay=1");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetError(ex.Message);
+        }
+    }
+
+    private void ExitCompletely()
+    {
+        _allowClose = true;
+        Close();
+    }
+
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (!_allowClose && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        SaveWindowBounds();
+        _lifetimeCts.Cancel();
+        if (_trayIcon != null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+        _serverManager.Dispose();
+        try { _webView.Dispose(); } catch { }
+    }
+
+    private sealed class WindowBoundsState
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public bool Maximized { get; set; }
+    }
+
+    private void RestoreWindowBounds()
+    {
+        const int defaultW = 1280;
+        const int defaultH = 820;
+
+        try
+        {
+            if (File.Exists(WindowStateFile))
+            {
+                var state = JsonSerializer.Deserialize<WindowBoundsState>(File.ReadAllText(WindowStateFile));
+                if (state != null && state.Width >= 420 && state.Height >= 600)
+                {
+                    var rect = new Rectangle(state.X, state.Y, state.Width, state.Height);
+                    var screen = Screen.FromRectangle(rect).WorkingArea;
+                    if (screen.IntersectsWith(rect))
+                    {
+                        Location = new Point(
+                            Math.Max(screen.Left, Math.Min(state.X, screen.Right - 200)),
+                            Math.Max(screen.Top, Math.Min(state.Y, screen.Bottom - 200)));
+                        Size = new Size(
+                            Math.Min(state.Width, screen.Width),
+                            Math.Min(state.Height, screen.Height));
+                        if (state.Maximized) WindowState = FormWindowState.Maximized;
+                        return;
+                    }
+                }
+            }
+        }
+        catch { }
+
+        var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1440, 900);
+        int w = Math.Min(defaultW, area.Width);
+        int h = Math.Min(defaultH, area.Height);
+        Size = new Size(w, h);
+        Location = new Point(area.Left + (area.Width - w) / 2, area.Top + (area.Height - h) / 2);
+    }
+
+    private void SaveWindowBounds()
+    {
+        try
+        {
+            Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            if (bounds.Width < 420 || bounds.Height < 600) return;
+
+            var state = new WindowBoundsState
+            {
+                X = bounds.X,
+                Y = bounds.Y,
+                Width = bounds.Width,
+                Height = bounds.Height,
+                Maximized = WindowState == FormWindowState.Maximized
+            };
+
+            Directory.CreateDirectory(StateDir);
+            File.WriteAllText(WindowStateFile, JsonSerializer.Serialize(state));
+        }
+        catch { }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
+
+    private static void TrimProcessMemory()
+    {
+        try
+        {
+            SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
+        }
+        catch { }
+    }
+
+    private static void EnableDarkTitleBar(IntPtr hwnd)
+    {
+        try
+        {
+            int useDark = 1;
+            // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win11 / Win10 20H1+), 19 on older Win10
+            if (DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int)) != 0)
+            {
+                DwmSetWindowAttribute(hwnd, 19, ref useDark, sizeof(int));
+            }
+        }
+        catch { }
+    }
+}

@@ -53,10 +53,27 @@ async function prepareBinaries() {
   }
   console.log(`[MusicFlow Build] ✅ Direct download complete: ${binaryPath}`);
   if (isWin) {
-    const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+    const desktopProj = path.join(__dirname, 'desktop', 'MusicFlow.csproj');
+    const desktopOut = path.join(__dirname, 'desktop', 'out');
     const launcherCs = path.join(__dirname, 'MusicFlowLauncher.cs');
     const launcherExe = path.join(__dirname, 'MusicFlow.exe');
-    if (fs.existsSync(cscPath) && fs.existsSync(launcherCs)) {
+    let builtLite = false;
+    if (fs.existsSync(desktopProj)) {
+      try {
+        console.log('[MusicFlow Build] ⚡ Building Lite Desktop MusicFlow.exe...');
+        execSync(`dotnet publish "${desktopProj}" -c Release -r win-x64 -o "${desktopOut}"`, { stdio: 'inherit' });
+        const outExe = path.join(desktopOut, 'MusicFlow.exe');
+        if (fs.existsSync(outExe)) {
+          fs.copyFileSync(outExe, launcherExe);
+          builtLite = true;
+          console.log('[MusicFlow Build] ✅ Lite MusicFlow.exe built successfully!');
+        }
+      } catch (e) {
+        console.warn('[MusicFlow Build] ⚠️ Lite desktop build skipped, trying C# launcher:', e.message);
+      }
+    }
+    const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+    if (!builtLite && fs.existsSync(cscPath) && fs.existsSync(launcherCs)) {
       try {
         console.log('[MusicFlow Build] ⚡ Compiling instant launcher MusicFlow.exe...');
         execSync(`"${cscPath}" /target:winexe /optimize+ /out:"${launcherExe}" "${launcherCs}"`, { stdio: 'inherit' });

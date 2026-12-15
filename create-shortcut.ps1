@@ -1,4 +1,4 @@
-# MusicFlow — Desktop shortcut installer
+﻿# MusicFlow — Desktop shortcut installer
 #
 # 1. Compiles MusicFlowLauncher.cs into a native MusicFlow.exe (zero console
 #    flash, launches in ~50ms) using the C# compiler that ships with the
@@ -27,47 +27,68 @@ $HaveIcon = Test-Path $IconPath
 if (-not $HaveIcon) { Write-Warn "musicflow.ico missing - using a generic icon" }
 
 # ---------------------------------------------------------------- compile
+$DesktopProj  = Join-Path $ScriptDir 'desktop\MusicFlow.csproj'
 $SourcePath   = Join-Path $ScriptDir 'MusicFlowLauncher.cs'
 $LauncherExe  = Join-Path $ScriptDir 'MusicFlow.exe'
 $Compiled     = $false
 
-$CscCandidates = @(
-    "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
-    "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
-)
-$Csc = $CscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-
-if ($Csc -and (Test-Path $SourcePath)) {
-    Write-Step "Compiling native launcher with $(Split-Path -Leaf $Csc)..."
-
-    # The stale exe must go first: if csc fails we want to know, rather than
-    # silently shipping a shortcut that points at an old build. The previous
-    # MusicFlow.exe was compiled from source that requested /health instead of
-    # /api/health, which made every launch wait out the full startup timeout.
+$Dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+if ($Dotnet -and (Test-Path $DesktopProj)) {
+    Write-Step "Building MusicFlow Lite desktop app with dotnet..."
     if (Test-Path $LauncherExe) { Remove-Item $LauncherExe -Force -ErrorAction SilentlyContinue }
 
-    $cscArgs = @(
-        '/nologo'
-        '/target:winexe'
-        '/optimize+'
-        '/platform:anycpu'
-        '/r:System.dll'
-        '/r:System.Windows.Forms.dll'
-        "/out:`"$LauncherExe`""
-    )
-    if ($HaveIcon) { $cscArgs += "/win32icon:`"$IconPath`"" }
-    $cscArgs += "`"$SourcePath`""
+    $pubDir = Join-Path $ScriptDir 'desktop\out'
+    $nugetCache = Join-Path $env:USERPROFILE '.nuget\packages'
+    $pubArgs = @('publish', $DesktopProj, '-c', 'Release', '-r', 'win-x64', '-o', $pubDir)
+    if (Test-Path $nugetCache) { $pubArgs += @('--source', $nugetCache) }
 
-    $log = & $Csc $cscArgs 2>&1
-    if ((Test-Path $LauncherExe) -and $LASTEXITCODE -eq 0) {
+    $log = & $Dotnet $pubArgs 2>&1
+    $builtExe = Join-Path $pubDir 'MusicFlow.exe'
+    if ((Test-Path $builtExe) -and $LASTEXITCODE -eq 0) {
+        Copy-Item $builtExe $LauncherExe -Force
         $Compiled = $true
-        Write-Ok "MusicFlow.exe built ($([math]::Round((Get-Item $LauncherExe).Length / 1KB, 1)) KB)"
+        Write-Ok "MusicFlow.exe (Lite WebView2) built ($([math]::Round((Get-Item $LauncherExe).Length / 1MB, 2)) MB)"
     } else {
-        Write-Warn "Compile failed - falling back to the PowerShell launcher"
+        Write-Warn "dotnet publish failed - trying C# launcher fallback"
         $log | ForEach-Object { Write-Host "       $_" -ForegroundColor DarkGray }
     }
-} else {
-    Write-Warn "C# compiler not found - using the PowerShell launcher"
+}
+
+if (-not $Compiled) {
+    $CscCandidates = @(
+        "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
+        "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+    )
+    $Csc = $CscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+    if ($Csc -and (Test-Path $SourcePath)) {
+        Write-Step "Compiling native launcher with $(Split-Path -Leaf $Csc)..."
+
+        if (Test-Path $LauncherExe) { Remove-Item $LauncherExe -Force -ErrorAction SilentlyContinue }
+
+        $cscArgs = @(
+            '/nologo'
+            '/target:winexe'
+            '/optimize+'
+            '/platform:anycpu'
+            '/r:System.dll'
+            '/r:System.Windows.Forms.dll'
+            "/out:`"$LauncherExe`""
+        )
+        if ($HaveIcon) { $cscArgs += "/win32icon:`"$IconPath`"" }
+        $cscArgs += "`"$SourcePath`""
+
+        $log = & $Csc $cscArgs 2>&1
+        if ((Test-Path $LauncherExe) -and $LASTEXITCODE -eq 0) {
+            $Compiled = $true
+            Write-Ok "MusicFlow.exe built ($([math]::Round((Get-Item $LauncherExe).Length / 1KB, 1)) KB)"
+        } else {
+            Write-Warn "Compile failed - falling back to the PowerShell launcher"
+            $log | ForEach-Object { Write-Host "       $_" -ForegroundColor DarkGray }
+        }
+    } else {
+        Write-Warn "C# compiler not found - using the PowerShell launcher"
+    }
 }
 
 # ---------------------------------------------------------------- target
@@ -97,7 +118,7 @@ $Shortcut.TargetPath       = $TargetPath
 $Shortcut.Arguments        = $Arguments
 $Shortcut.WorkingDirectory = $ScriptDir
 $Shortcut.Description      = 'MusicFlow - open and resume playback'
-$Shortcut.WindowStyle      = 7   # minimised: nothing to show but the app window
+$Shortcut.WindowStyle      = if ($Compiled) { 1 } else { 7 }
 if ($HaveIcon) { $Shortcut.IconLocation = "$IconPath,0" }
 elseif ($Compiled) { $Shortcut.IconLocation = "$LauncherExe,0" }
 else { $Shortcut.IconLocation = 'shell32.dll,168' }
@@ -113,7 +134,7 @@ try {
     $sm.Arguments        = $Arguments
     $sm.WorkingDirectory = $ScriptDir
     $sm.Description      = 'MusicFlow - open and resume playback'
-    $sm.WindowStyle      = 7
+    $sm.WindowStyle      = if ($Compiled) { 1 } else { 7 }
     if ($HaveIcon) { $sm.IconLocation = "$IconPath,0" }
     $sm.Save()
     Write-Ok "Start Menu entry created (searchable, pinnable)"
