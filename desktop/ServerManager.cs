@@ -41,6 +41,7 @@ internal sealed class ServerManager : IDisposable
 
     public string? CurrentAppDir { get; private set; }
     public int CurrentPort { get; private set; }
+    public bool AllowLanAccess { get; set; }
     public bool OwnsServer => _ownedServer && _serverProcess != null && !_serverProcess.HasExited;
 
     public string? ResolveAppDirectory(bool promptIfMissing = true)
@@ -48,10 +49,10 @@ internal sealed class ServerManager : IDisposable
         var candidates = new List<string?>
         {
             AppContext.BaseDirectory,
+            Path.Combine(AppContext.BaseDirectory, "resources"),
             Environment.CurrentDirectory
         };
 
-        // Walk up a few levels in case launched from desktop/bin/Release/...
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; i < 5 && dir != null; i++, dir = dir.Parent)
         {
@@ -64,7 +65,10 @@ internal sealed class ServerManager : IDisposable
             {
                 candidates.Add(File.ReadAllText(SavedAppDirFile).Trim());
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("Failed reading saved app_dir.txt", ex);
+            }
         }
 
         foreach (string? candidate in candidates)
@@ -112,7 +116,29 @@ internal sealed class ServerManager : IDisposable
             Directory.CreateDirectory(ConfigDir);
             File.WriteAllText(SavedAppDirFile, appDir);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Failed saving app_dir.txt", ex);
+        }
+    }
+
+    private static void MigrateLegacyDataIfNeeded(string appDir)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppLogger.DataDir);
+            string legacyFile = Path.Combine(appDir, "data", "userData.json");
+            string targetFile = Path.Combine(AppLogger.DataDir, "userData.json");
+            if (File.Exists(legacyFile) && !File.Exists(targetFile))
+            {
+                File.Copy(legacyFile, targetFile);
+                AppLogger.Info($"Migrated legacy userData.json to {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Legacy userData migration skipped", ex);
+        }
     }
 
     public async Task<ServerStartResult> EnsureRunningAsync(
@@ -121,6 +147,7 @@ internal sealed class ServerManager : IDisposable
         CancellationToken ct = default)
     {
         CurrentAppDir = appDir;
+        MigrateLegacyDataIfNeeded(appDir);
 
         onStatus("Checking local engine...");
         int existingPort = await FindRunningServerAsync(appDir, ct);
@@ -143,6 +170,9 @@ internal sealed class ServerManager : IDisposable
         while (_recentLogs.TryDequeue(out _)) { }
         _job ??= new JobObject();
 
+        // Ensure no lingering process from an earlier failed attempt remains
+        StopOwnedServer();
+
         var psi = new ProcessStartInfo
         {
             FileName = nodeExe,
@@ -156,6 +186,8 @@ internal sealed class ServerManager : IDisposable
         };
         psi.Environment["NODE_NO_WARNINGS"] = "1";
         psi.Environment["MUSICFLOW_LITE_DESKTOP"] = "1";
+        psi.Environment["MUSICFLOW_DATA_DIR"] = AppLogger.DataDir;
+        psi.Environment["HOST"] = AllowLanAccess ? "0.0.0.0" : "127.0.0.1";
 
         Process proc;
         try
@@ -164,44 +196,56 @@ internal sealed class ServerManager : IDisposable
         }
         catch (Exception ex)
         {
+            AppLogger.Error("Failed starting Node.js", ex);
             throw new InvalidOperationException(
                 $"Could not launch Node.js ({nodeExe}).\nMake sure Node.js >= 18 is installed.\n\nDetails: {ex.Message}", ex);
         }
 
         _serverProcess = proc;
         _ownedServer = true;
-        _job.TryAssignProcess(proc);
+        if (!_job.TryAssignProcess(proc))
+        {
+            AppLogger.Warn($"Could not assign Node.js PID {proc.Id} to JobObject");
+        }
 
         proc.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppendLog(e.Data); };
         proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppendLog(e.Data); };
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
-        var sw = Stopwatch.StartNew();
-        while (sw.ElapsedMilliseconds < StartupTimeoutMs)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-
-            if (proc.HasExited)
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < StartupTimeoutMs)
             {
-                string logs = string.Join(Environment.NewLine, _recentLogs);
-                throw new InvalidOperationException(
-                    $"MusicFlow server exited unexpectedly (code {proc.ExitCode}).\n\n{logs}".Trim());
+                ct.ThrowIfCancellationRequested();
+
+                if (proc.HasExited)
+                {
+                    string logs = string.Join(Environment.NewLine, _recentLogs);
+                    throw new InvalidOperationException(
+                        $"MusicFlow server exited unexpectedly (code {proc.ExitCode}).\n\n{logs}".Trim());
+                }
+
+                int port = await FindRunningServerAsync(appDir, ct);
+                if (port != 0)
+                {
+                    CurrentPort = port;
+                    return new ServerStartResult { Port = port, OwnedByUs = true, AppDir = appDir };
+                }
+
+                await Task.Delay(75, ct);
             }
 
-            int port = await FindRunningServerAsync(appDir, ct);
-            if (port != 0)
-            {
-                CurrentPort = port;
-                return new ServerStartResult { Port = port, OwnedByUs = true, AppDir = appDir };
-            }
-
-            await Task.Delay(75, ct);
+            string timeoutLogs = string.Join(Environment.NewLine, _recentLogs);
+            throw new TimeoutException(
+                $"MusicFlow server did not respond within {StartupTimeoutMs / 1000}s.\n\n{timeoutLogs}".Trim());
         }
-
-        string timeoutLogs = string.Join(Environment.NewLine, _recentLogs);
-        throw new TimeoutException(
-            $"MusicFlow server did not respond within {StartupTimeoutMs / 1000}s.\n\n{timeoutLogs}".Trim());
+        catch
+        {
+            StopOwnedServer();
+            throw;
+        }
     }
 
     public async Task<int> RestartOwnedOrStartNewAsync(
@@ -246,18 +290,28 @@ internal sealed class ServerManager : IDisposable
 
     private static int ReadPortHint(string appDir)
     {
-        try
+        string[] candidates =
         {
-            string file = Path.Combine(appDir, "data", "runtime.json");
-            if (!File.Exists(file)) return 0;
-            string json = File.ReadAllText(file);
-            var match = Regex.Match(json, "\"port\"\\s*:\\s*(\\d+)", RegexOptions.IgnoreCase);
-            if (match.Success && int.TryParse(match.Groups[1].Value, out int port))
+            Path.Combine(AppLogger.DataDir, "runtime.json"),
+            Path.Combine(appDir, "data", "runtime.json")
+        };
+        foreach (string file in candidates)
+        {
+            try
             {
-                return port;
+                if (!File.Exists(file)) continue;
+                string json = File.ReadAllText(file);
+                var match = Regex.Match(json, "\"port\"\\s*:\\s*(\\d+)", RegexOptions.IgnoreCase);
+                if (match.Success && int.TryParse(match.Groups[1].Value, out int port))
+                {
+                    return port;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Failed reading runtime hint {file}", ex);
             }
         }
-        catch { }
         return 0;
     }
 
@@ -276,7 +330,7 @@ internal sealed class ServerManager : IDisposable
         }
     }
 
-    private static async Task RunNpmInstallAsync(string appDir, CancellationToken ct)
+    private async Task RunNpmInstallAsync(string appDir, CancellationToken ct)
     {
         var psi = new ProcessStartInfo
         {
@@ -287,12 +341,22 @@ internal sealed class ServerManager : IDisposable
             UseShellExecute = false,
             WindowStyle = ProcessWindowStyle.Hidden
         };
-        using var proc = Process.Start(psi);
-        if (proc != null)
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start npm install.");
+        _job?.TryAssignProcess(proc);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMinutes(5));
+        try
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromMinutes(5));
             await proc.WaitForExitAsync(timeoutCts.Token);
+        }
+        catch
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
+        if (proc.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"npm install failed with exit code {proc.ExitCode}.");
         }
     }
 
@@ -301,6 +365,7 @@ internal sealed class ServerManager : IDisposable
         string[] candidates =
         {
             Path.Combine(appDir, "node.exe"),
+            Path.Combine(AppContext.BaseDirectory, "node.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"nodejs\node.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"nodejs\node.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"nvm\node.exe")
@@ -316,7 +381,7 @@ internal sealed class ServerManager : IDisposable
 
     public void StopOwnedServer()
     {
-        if (!_ownedServer) return;
+        if (!_ownedServer && _serverProcess == null) return;
         _ownedServer = false;
 
         try
@@ -329,7 +394,10 @@ internal sealed class ServerManager : IDisposable
                 CleanupRuntimeFileIfOwned(pid);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Error stopping Node.js server process", ex);
+        }
         finally
         {
             _serverProcess?.Dispose();
@@ -339,18 +407,27 @@ internal sealed class ServerManager : IDisposable
 
     private void CleanupRuntimeFileIfOwned(int pid)
     {
-        try
+        string[] candidates =
         {
-            if (string.IsNullOrEmpty(CurrentAppDir)) return;
-            string runtimeFile = Path.Combine(CurrentAppDir, "data", "runtime.json");
-            if (!File.Exists(runtimeFile)) return;
-            string json = File.ReadAllText(runtimeFile);
-            if (Regex.IsMatch(json, $"\"pid\"\\s*:\\s*{pid}\\b"))
+            Path.Combine(AppLogger.DataDir, "runtime.json"),
+            string.IsNullOrEmpty(CurrentAppDir) ? string.Empty : Path.Combine(CurrentAppDir, "data", "runtime.json")
+        };
+        foreach (string runtimeFile in candidates)
+        {
+            try
             {
-                File.Delete(runtimeFile);
+                if (string.IsNullOrEmpty(runtimeFile) || !File.Exists(runtimeFile)) continue;
+                string json = File.ReadAllText(runtimeFile);
+                if (Regex.IsMatch(json, $"\"pid\"\\s*:\\s*{pid}\\b"))
+                {
+                    File.Delete(runtimeFile);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Failed cleaning runtime file {runtimeFile}", ex);
             }
         }
-        catch { }
     }
 
     public void Dispose()

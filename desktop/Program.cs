@@ -16,7 +16,7 @@ internal static class Program
         if (!isFirstInstance)
         {
             // Bring the existing MusicFlow window to the front instead of silently ignoring
-            try { bringToFrontEvent.Set(); } catch { }
+            try { bringToFrontEvent.Set(); } catch (Exception ex) { AppLogger.Warn("Failed signaling bring-to-front", ex); }
             return;
         }
 

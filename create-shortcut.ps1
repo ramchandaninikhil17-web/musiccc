@@ -1,9 +1,8 @@
 ﻿# MusicFlow — Desktop shortcut installer
 #
-# 1. Compiles MusicFlowLauncher.cs into a native MusicFlow.exe (zero console
-#    flash, launches in ~50ms) using the C# compiler that ships with the
-#    .NET Framework. Falls back to a hidden PowerShell launcher if absent.
-# 2. Creates "MusicFlow" on the Desktop, with the app's own icon.
+# 1. Builds desktop/MusicFlow.csproj into MusicFlow.exe (WebView2 native shell).
+#    Falls back to start.bat if the .NET SDK is unavailable.
+# 2. Creates "MusicFlow" shortcuts on the Desktop and Start Menu.
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
@@ -28,7 +27,6 @@ if (-not $HaveIcon) { Write-Warn "musicflow.ico missing - using a generic icon" 
 
 # ---------------------------------------------------------------- compile
 $DesktopProj  = Join-Path $ScriptDir 'desktop\MusicFlow.csproj'
-$SourcePath   = Join-Path $ScriptDir 'MusicFlowLauncher.cs'
 $LauncherExe  = Join-Path $ScriptDir 'MusicFlow.exe'
 $Compiled     = $false
 
@@ -49,58 +47,20 @@ if ($Dotnet -and (Test-Path $DesktopProj)) {
         $Compiled = $true
         Write-Ok "MusicFlow.exe (Lite WebView2) built ($([math]::Round((Get-Item $LauncherExe).Length / 1MB, 2)) MB)"
     } else {
-        Write-Warn "dotnet publish failed - trying C# launcher fallback"
+        Write-Warn "dotnet publish failed - falling back to start.bat"
         $log | ForEach-Object { Write-Host "       $_" -ForegroundColor DarkGray }
     }
-}
-
-if (-not $Compiled) {
-    $CscCandidates = @(
-        "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
-        "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
-    )
-    $Csc = $CscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-
-    if ($Csc -and (Test-Path $SourcePath)) {
-        Write-Step "Compiling native launcher with $(Split-Path -Leaf $Csc)..."
-
-        if (Test-Path $LauncherExe) { Remove-Item $LauncherExe -Force -ErrorAction SilentlyContinue }
-
-        $cscArgs = @(
-            '/nologo'
-            '/target:winexe'
-            '/optimize+'
-            '/platform:anycpu'
-            '/r:System.dll'
-            '/r:System.Windows.Forms.dll'
-            "/out:`"$LauncherExe`""
-        )
-        if ($HaveIcon) { $cscArgs += "/win32icon:`"$IconPath`"" }
-        $cscArgs += "`"$SourcePath`""
-
-        $log = & $Csc $cscArgs 2>&1
-        if ((Test-Path $LauncherExe) -and $LASTEXITCODE -eq 0) {
-            $Compiled = $true
-            Write-Ok "MusicFlow.exe built ($([math]::Round((Get-Item $LauncherExe).Length / 1KB, 1)) KB)"
-        } else {
-            Write-Warn "Compile failed - falling back to the PowerShell launcher"
-            $log | ForEach-Object { Write-Host "       $_" -ForegroundColor DarkGray }
-        }
-    } else {
-        Write-Warn "C# compiler not found - using the PowerShell launcher"
-    }
+} elseif (Test-Path $LauncherExe) {
+    $Compiled = $true
+    Write-Ok "Using existing MusicFlow.exe"
+} else {
+    Write-Warn "dotnet SDK not found - falling back to start.bat"
 }
 
 # ---------------------------------------------------------------- target
-$FallbackPs1 = Join-Path $ScriptDir 'launch-musicflow.ps1'
-
 if ($Compiled) {
     $TargetPath = $LauncherExe
     $Arguments  = ''
-} elseif (Test-Path $FallbackPs1) {
-    # -WindowStyle Hidden keeps the console from flashing on screen.
-    $TargetPath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $Arguments  = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$FallbackPs1`""
 } else {
     $TargetPath = Join-Path $ScriptDir 'start.bat'
     $Arguments  = ''

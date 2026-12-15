@@ -127,9 +127,11 @@ def copy_image_to_clipboard(image: Image.Image):
         dib_data = bmp_data[14:]  # Strip BMP file header
 
         win32clipboard.OpenClipboard()
-        win32clipboard.EmptyClipboard()
-        win32clipboard.SetClipboardData(win32clipboard.CF_DIB, dib_data)
-        win32clipboard.CloseClipboard()
+        try:
+            win32clipboard.EmptyClipboard()
+            win32clipboard.SetClipboardData(win32clipboard.CF_DIB, dib_data)
+        finally:
+            win32clipboard.CloseClipboard()
         return True
     except Exception:
         return False
@@ -145,9 +147,11 @@ def copy_text_to_clipboard(text: str):
         try:
             import win32clipboard
             win32clipboard.OpenClipboard()
-            win32clipboard.EmptyClipboard()
-            win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, text)
-            win32clipboard.CloseClipboard()
+            try:
+                win32clipboard.EmptyClipboard()
+                win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, text)
+            finally:
+                win32clipboard.CloseClipboard()
             return True
         except Exception:
             return False

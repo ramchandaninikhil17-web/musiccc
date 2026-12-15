@@ -89,8 +89,10 @@ class PlaybackService : Service() {
     }
 
     private fun sendCommandToWebView(js: String) {
-        val intent = Intent("com.musicflow.mobile.WEBVIEW_COMMAND")
-        intent.putExtra("js", js)
+        val intent = Intent("com.musicflow.mobile.WEBVIEW_COMMAND").apply {
+            setPackage(packageName)
+            putExtra("js", js)
+        }
         sendBroadcast(intent)
     }
 

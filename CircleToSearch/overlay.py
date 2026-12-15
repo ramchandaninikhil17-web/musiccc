@@ -180,10 +180,9 @@ class SelectionOverlay:
             dim = Image.new("RGBA", (width, height), (0, 0, 0, int(255 * self.DIM_ALPHA)))
             composited = Image.alpha_composite(bg_rgba, dim)
 
-            # Convert to PhotoImages
+            # Convert to PhotoImage
             self._bg_image = composited
             self._bg_photo = ImageTk.PhotoImage(composited)
-            self._original_photo = ImageTk.PhotoImage(bg)
 
             # Draw on canvas
             self._canvas.delete("all")

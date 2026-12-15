@@ -191,7 +191,7 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = true
+            allowFileAccess = false
             allowContentAccess = true
             loadWithOverviewMode = true
             useWideViewPort = true
@@ -199,7 +199,7 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = webView.settings.userAgentString + " MusicFlowMobile/3.0 (Android)"
         }
 
@@ -441,29 +441,27 @@ class MainActivity : AppCompatActivity() {
             view: WebView?,
             request: WebResourceRequest?
         ): Boolean {
-            val url = request?.url?.toString() ?: return false
-            val currentServer = getServerUrl()
+            val uri = request?.url ?: return false
+            val serverUri = try { Uri.parse(getServerUrl()) } catch (_: Exception) { null }
+            val host = uri.host?.lowercase() ?: ""
+            val sameConfiguredOrigin = serverUri != null &&
+                uri.scheme == serverUri.scheme &&
+                host == serverUri.host?.lowercase() &&
+                uri.port == serverUri.port
 
-            val uri = Uri.parse(url)
-            val host = uri.host ?: ""
+            val isTrustedHost = sameConfiguredOrigin ||
+                (uri.scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2")) ||
+                (uri.scheme == "https" && (host == "musicwalahnar.com" || host == "musiccc-59kv.onrender.com"))
 
-            if (url.startsWith(currentServer) ||
-                host == "localhost" ||
-                host == "127.0.0.1" ||
-                host == "10.0.2.2" ||
-                host.startsWith("192.168.") ||
-                host.startsWith("10.") ||
-                host.startsWith("172.") ||
-                host.contains("onrender.com") ||
-                host.contains("musicwalahnar.com") ||
-                url.startsWith(DEFAULT_CLOUD_URL)
-            ) {
+            if (isTrustedHost) {
                 return false
             }
 
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (_: Exception) {}
+            if (uri.scheme == "https" || uri.scheme == "http" || uri.scheme == "mailto") {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {}
+            }
             return true
         }
     }
@@ -704,11 +702,12 @@ class MainActivity : AppCompatActivity() {
         webView.resumeTimers()
 
         val cmdFilter = IntentFilter("com.musicflow.mobile.WEBVIEW_COMMAND")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(webViewCommandReceiver, cmdFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(webViewCommandReceiver, cmdFilter)
-        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            webViewCommandReceiver,
+            cmdFilter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         val mediaFilter = IntentFilter(Intent.ACTION_MEDIA_BUTTON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

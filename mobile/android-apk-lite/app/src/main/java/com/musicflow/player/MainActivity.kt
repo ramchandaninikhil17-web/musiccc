@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.app.AlertDialog
+import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,6 +20,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.IBinder
+import android.provider.MediaStore
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -28,6 +32,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -52,6 +58,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -210,7 +217,7 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = true
+            allowFileAccess = false
             allowContentAccess = true
             loadWithOverviewMode = true
             useWideViewPort = true
@@ -219,7 +226,7 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
             offscreenPreRaster = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
         }
 
@@ -508,6 +515,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("MusicFlow")
+                .setMessage(message ?: "")
+                .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                .setNegativeButton("Cancel") { _, _ -> result?.cancel() }
+                .setOnCancelListener { result?.cancel() }
+                .show()
+            return true
+        }
+
+        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("MusicFlow")
+                .setMessage(message ?: "")
+                .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                .setOnCancelListener { result?.cancel() }
+                .show()
+            return true
+        }
+
         override fun onShowFileChooser(
             webView: WebView?,
             filePathCallback: ValueCallback<Array<Uri>>?,
@@ -661,7 +689,7 @@ class MainActivity : AppCompatActivity() {
                             0L
                         }
                         bufferInfo.presentationTimeUs = pts
-                        bufferInfo.flags = videoExtractor.sampleFlags
+                        bufferInfo.flags = if ((videoExtractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         muxer.writeSampleData(muxerVideoTrackIndex, byteBuffer, bufferInfo)
                         videoExtractor.advance()
                     }
@@ -681,7 +709,7 @@ class MainActivity : AppCompatActivity() {
                             0L
                         }
                         bufferInfo.presentationTimeUs = pts
-                        bufferInfo.flags = audioExtractor.sampleFlags
+                        bufferInfo.flags = if ((audioExtractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         muxer.writeSampleData(muxerAudioTrackIndex, byteBuffer, bufferInfo)
                         audioExtractor.advance()
                     }
@@ -1085,7 +1113,7 @@ class MainActivity : AppCompatActivity() {
         fun getAppVersion(): String = "4.0.0-OLEDPro"
 
         @JavascriptInterface
-        fun getVersionCode(): Int = 350
+        fun getVersionCode(): Int = 400
 
         // ── Native Speech Recognition & TTS (Hey Ruby AI) ──
 
@@ -1256,28 +1284,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val mediaButtonReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_MEDIA_BUTTON) {
-                val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-                } else {
-                    @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
-                }
-                if (keyEvent?.action == KeyEvent.ACTION_DOWN) {
-                    when (keyEvent.keyCode) {
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK ->
-                            webView.evaluateJavascript("if(typeof togglePlayPause==='function')togglePlayPause();", null)
-                        KeyEvent.KEYCODE_MEDIA_NEXT ->
-                            webView.evaluateJavascript("if(typeof playNext==='function')playNext();", null)
-                        KeyEvent.KEYCODE_MEDIA_PREVIOUS ->
-                            webView.evaluateJavascript("if(typeof playPrev==='function')playPrev();", null)
-                    }
-                }
-            }
-        }
-    }
-
     // ── Lifecycle ──
 
     override fun onResume() {
@@ -1286,24 +1292,12 @@ class MainActivity : AppCompatActivity() {
         webView.resumeTimers()
 
         val cmdFilter = IntentFilter("com.musicflow.player.WEBVIEW_COMMAND")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(webViewCommandReceiver, cmdFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(webViewCommandReceiver, cmdFilter)
-        }
-
-        val mediaFilter = IntentFilter(Intent.ACTION_MEDIA_BUTTON)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(mediaButtonReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(mediaButtonReceiver, mediaFilter)
-        }
+        ContextCompat.registerReceiver(this, webViewCommandReceiver, cmdFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onPause() {
         super.onPause()
-        try { unregisterReceiver(webViewCommandReceiver) } catch (e: Exception) {}
-        try { unregisterReceiver(mediaButtonReceiver) } catch (e: Exception) {}
+        try { unregisterReceiver(webViewCommandReceiver) } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
@@ -1325,56 +1319,57 @@ class MainActivity : AppCompatActivity() {
         executor.shutdown()
     }
 
-    @Deprecated("Deprecated in API 33+")
-    override fun onBackPressed() {
-        // If Spotify fullscreen player is open, close it on back press
-        webView.evaluateJavascript(
-            """
-            (function() {
-                var sfp = document.getElementById('spotifyFullscreenPlayer');
-                if (sfp && sfp.classList.contains('active')) {
-                    var sfpLrc = document.getElementById('sfpLyricsOverlay');
-                    if (sfpLrc && sfpLrc.classList.contains('active')) {
-                        sfpLrc.classList.remove('active');
-                        return true;
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    """
+                    (function() {
+                        var sfp = document.getElementById('spotifyFullscreenPlayer');
+                        if (sfp && sfp.classList.contains('active')) {
+                            var sfpLrc = document.getElementById('sfpLyricsOverlay');
+                            if (sfpLrc && sfpLrc.classList.contains('active')) {
+                                sfpLrc.classList.remove('active');
+                                return true;
+                            }
+                            if (window.SpotifyMobileController && typeof window.SpotifyMobileController.closeFullscreen === 'function') {
+                                window.SpotifyMobileController.closeFullscreen();
+                                return true;
+                            }
+                        }
+                        var modals = ['downloadOptionsModal', 'settingsModal', 'sleepTimerModal', 'eqModal', 'shareModal', 'batchImportModal', 'createPlaylistModal'];
+                        for (var i = 0; i < modals.length; i++) {
+                            var m = document.getElementById(modals[i]);
+                            if (m && m.style.display !== 'none' && m.offsetWidth > 0) {
+                                m.style.display = 'none';
+                                return true;
+                            }
+                        }
+                        var rubyModal = document.getElementById('rubyVoiceModal');
+                        if (rubyModal && rubyModal.classList.contains('active')) {
+                            rubyModal.classList.remove('active');
+                            return true;
+                        }
+                        var qSidebar = document.getElementById('queueSidebar');
+                        if (qSidebar && qSidebar.classList.contains('open')) {
+                            qSidebar.classList.remove('open');
+                            return true;
+                        }
+                        return false;
+                    })();
+                    """.trimIndent()
+                ) { result ->
+                    if (result == "true") return@evaluateJavascript
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                    } else if (!isFinishing && !isDestroyed) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
                     }
-                    if (window.SpotifyMobileController && typeof window.SpotifyMobileController.closeFullscreen === 'function') {
-                        window.SpotifyMobileController.closeFullscreen();
-                        return true;
-                    }
                 }
-                var modals = ['downloadOptionsModal', 'settingsModal', 'sleepTimerModal', 'eqModal', 'shareModal', 'batchImportModal', 'createPlaylistModal'];
-                for (var i = 0; i < modals.length; i++) {
-                    var m = document.getElementById(modals[i]);
-                    if (m && m.style.display !== 'none' && m.offsetWidth > 0) {
-                        m.style.display = 'none';
-                        return true;
-                    }
-                }
-                var rubyModal = document.getElementById('rubyVoiceModal');
-                if (rubyModal && rubyModal.classList.contains('active')) {
-                    rubyModal.classList.remove('active');
-                    return true;
-                }
-                var qSidebar = document.getElementById('queueSidebar');
-                if (qSidebar && qSidebar.classList.contains('open')) {
-                    qSidebar.classList.remove('open');
-                    return true;
-                }
-                return false;
-            })();
-            """.trimIndent()
-        ) { result ->
-            if (result == "true") {
-                // Handled in JS
-                return@evaluateJavascript
             }
-            if (webView.canGoBack()) {
-                webView.goBack()
-            } else {
-                @Suppress("DEPRECATION") super.onBackPressed()
-            }
-        }
+        })
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

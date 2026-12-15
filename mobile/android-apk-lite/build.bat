@@ -62,6 +62,7 @@ if "%BUILD_TYPE%"=="release" (
     if errorlevel 1 goto :error
     copy /Y app\build\outputs\apk\release\app-release.apk apk-output\MusicFlow.apk
     copy /Y app\build\outputs\apk\release\app-release.apk apk-output\MusicFlow-release.apk
+    certutil -hashfile apk-output\MusicFlow-release.apk SHA256 > apk-output\MusicFlow-release.apk.sha256
     copy /Y app\build\outputs\apk\release\app-release.apk ..\..\MusicFlow.apk
     copy /Y app\build\outputs\apk\release\app-release.apk ..\..\public\MusicFlow.apk
 ) else (
@@ -69,8 +70,6 @@ if "%BUILD_TYPE%"=="release" (
     if errorlevel 1 goto :error
     copy /Y app\build\outputs\apk\debug\app-debug.apk apk-output\MusicFlow.apk
     copy /Y app\build\outputs\apk\debug\app-debug.apk apk-output\MusicFlow-debug.apk
-    copy /Y app\build\outputs\apk\debug\app-debug.apk ..\..\MusicFlow.apk
-    copy /Y app\build\outputs\apk\debug\app-debug.apk ..\..\public\MusicFlow.apk
 )
 
 echo.

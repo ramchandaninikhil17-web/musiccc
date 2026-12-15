@@ -1,18 +1,29 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+val versionFile = rootProject.file("../../version.json")
+val parsedVersion: Map<*, *> = if (versionFile.exists()) {
+    JsonSlurper().parse(versionFile) as Map<*, *>
+} else {
+    mapOf("version" to "4.0.0-OLEDPro", "versionCode" to 400)
+}
+val appVersionName = (parsedVersion["version"] as? String) ?: "4.0.0-OLEDPro"
+val appVersionCode = (parsedVersion["versionCode"] as? Number)?.toInt() ?: 400
+
 android {
     namespace = "com.musicflow.player"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.musicflow.player"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 400
-        versionName = "4.0.0-OLEDPro"
+        targetSdk = 35
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     buildFeatures {
@@ -21,9 +32,6 @@ android {
 
     signingConfigs {
         create("release") {
-            // Secrets come from the environment only (KEYSTORE_PASSWORD, KEY_PASSWORD,
-            // optional KEY_ALIAS). Without them the release build is simply unsigned
-            // instead of failing with a placeholder password.
             val ksFile = file("../release-key.jks")
             val ksPass = System.getenv("KEYSTORE_PASSWORD")
             if (ksFile.exists() && !ksPass.isNullOrEmpty()) {
@@ -68,6 +76,19 @@ android {
     }
 }
 
+val syncWebAssets by tasks.registering(Sync::class) {
+    val publicSrc = rootProject.file("../../public")
+    onlyIf { publicSrc.exists() }
+    from(publicSrc) {
+        exclude("MusicFlow.apk", "dist/**")
+    }
+    into(layout.projectDirectory.dir("src/main/assets/public"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncWebAssets)
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -85,12 +106,6 @@ dependencies {
 
     // JSON parsing
     implementation("com.google.code.gson:gson:2.11.0")
-
-    // AndroidX Media3 (ExoPlayer + MediaSessionService for production background playback & caching)
-    implementation("androidx.media3:media3-exoplayer:1.3.1")
-    implementation("androidx.media3:media3-session:1.3.1")
-    implementation("androidx.media3:media3-ui:1.3.1")
-    implementation("androidx.media3:media3-datasource-okhttp:1.3.1")
 
     // Palette for dynamic dominant-color gradients
     implementation("androidx.palette:palette-ktx:1.0.0")

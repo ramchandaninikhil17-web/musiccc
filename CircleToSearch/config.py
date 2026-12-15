@@ -7,7 +7,9 @@ import os
 # --- Paths ---
 APP_NAME = "CircleToSearch"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-CONFIG_FILE = os.path.join(APP_DIR, "settings.json")
+USER_CONFIG_DIR = os.path.join(os.environ.get("APPDATA", APP_DIR), APP_NAME)
+CONFIG_FILE = os.path.join(USER_CONFIG_DIR, "settings.json")
+LEGACY_CONFIG_FILE = os.path.join(APP_DIR, "settings.json")
 TEMP_DIR = os.path.join(os.environ.get("TEMP", APP_DIR), APP_NAME)
 
 # --- Defaults ---
@@ -30,9 +32,10 @@ class Config:
         self._load()
 
     def _load(self):
-        if os.path.exists(CONFIG_FILE):
+        source = CONFIG_FILE if os.path.exists(CONFIG_FILE) else LEGACY_CONFIG_FILE
+        if os.path.exists(source):
             try:
-                with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                with open(source, "r", encoding="utf-8") as f:
                     saved = json.load(f)
                 self._data.update(saved)
             except (json.JSONDecodeError, OSError):
@@ -40,6 +43,7 @@ class Config:
 
     def save(self):
         try:
+            os.makedirs(USER_CONFIG_DIR, exist_ok=True)
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(self._data, f, indent=2)
         except OSError:

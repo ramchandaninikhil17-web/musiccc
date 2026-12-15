@@ -4,21 +4,16 @@ title MusicFlow - Restart
 cd /d "%~dp0"
 
 echo ============================================================
-echo   Restarting MusicFlow (loads the latest video-download fix)
+echo   Restarting MusicFlow (v4.0.0-OLEDPro)
 echo ============================================================
 echo.
 
-echo [1/3] Stopping any MusicFlow app window...
+echo [1/3] Stopping any MusicFlow desktop window...
 taskkill /IM MusicFlow.exe /F >nul 2>nul
 
-echo [2/3] Stopping the old server process (this is what still made MP3)...
-REM Kill any node process serving MusicFlow. We match on the server.js path so we
-REM don't disturb unrelated node apps the user may be running.
-for /f "tokens=2 delims=," %%P in ('tasklist /FI "IMAGENAME eq node.exe" /FO CSV /NH 2^>nul') do (
-    taskkill /PID %%~P /F >nul 2>nul
-)
+echo [2/3] Stopping only the MusicFlow server.js node process...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'server\.js' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
 
-REM Give sockets a moment to release so the new server can grab the port.
 timeout /t 2 /nobreak >nul
 
 echo [3/3] Starting MusicFlow fresh...
@@ -29,8 +24,6 @@ if exist "MusicFlow.exe" (
 )
 
 echo.
-echo Done. When MusicFlow opens, pick MP4 and your chosen resolution -
-echo the download will now be a real video.
-echo.
+echo Done. MusicFlow is starting.
 timeout /t 4 /nobreak >nul
 exit /b 0

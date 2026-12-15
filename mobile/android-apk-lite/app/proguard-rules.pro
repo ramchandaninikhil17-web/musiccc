@@ -12,11 +12,12 @@
 -keep class com.google.gson.** { *; }
 -keep class com.musicflow.player.** { *; }
 
-# NanoHTTPD / OkHttp / Okio
--keep class org.nanohttpd.** { *; }
--dontwarn org.nanohttpd.**
+# NanoHTTPD (fi.iki.elonen) / OkHttp / Okio
+-keep class fi.iki.elonen.** { *; }
+-dontwarn fi.iki.elonen.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
-# Keep AndroidX media classes
+# Keep AndroidX / legacy v4 media classes
 -keep class androidx.media.** { *; }
+-keep class android.support.v4.media.** { *; }

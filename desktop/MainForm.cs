@@ -52,7 +52,10 @@ internal sealed class MainForm : Form
         {
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Failed loading executable icon", ex);
+        }
 
         RestoreWindowBounds();
 
@@ -158,6 +161,38 @@ internal sealed class MainForm : Form
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Show MusicFlow", null, (_, _) => RestoreAndFocus());
         trayMenu.Items.Add("Minimize to Tray", null, (_, _) => HideToTray());
+
+        var minToTrayOnCloseItem = new ToolStripMenuItem("Minimize to Tray on Close")
+        {
+            Checked = !_allowClose,
+            CheckOnClick = true
+        };
+        minToTrayOnCloseItem.CheckedChanged += (_, _) =>
+        {
+            _allowClose = !minToTrayOnCloseItem.Checked;
+        };
+        trayMenu.Items.Add(minToTrayOnCloseItem);
+
+        var lanToggleItem = new ToolStripMenuItem("Allow phones on my Wi-Fi")
+        {
+            Checked = _serverManager.AllowLanAccess,
+            CheckOnClick = true
+        };
+        lanToggleItem.CheckedChanged += async (_, _) =>
+        {
+            _serverManager.AllowLanAccess = lanToggleItem.Checked;
+            if (lanToggleItem.Checked)
+            {
+                MessageBox.Show(
+                    "MusicFlow will restart on 0.0.0.0 so devices on your local Wi-Fi can connect. Windows Firewall may ask for permission.",
+                    "Wi-Fi Access Enabled",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            await RestartEngineAsync();
+        };
+        trayMenu.Items.Add(lanToggleItem);
+
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Reload Player", null, (_, _) => _webView.CoreWebView2?.Reload());
         trayMenu.Items.Add("Open in Default Browser", null, (_, _) => OpenInDefaultBrowser());
@@ -205,7 +240,10 @@ internal sealed class MainForm : Form
                 {
                     break;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("BringToFrontListener exception", ex);
+                }
             }
         })
         {
@@ -229,6 +267,28 @@ internal sealed class MainForm : Form
 
         try
         {
+            bool hasWebView2 = false;
+            try
+            {
+                string? ver = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                hasWebView2 = !string.IsNullOrEmpty(ver);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("WebView2 runtime check failed", ex);
+            }
+
+            if (!hasWebView2)
+            {
+                var res = await _serverManager.EnsureRunningAsync(_appDir, SetStatus, _lifetimeCts.Token);
+                _activePort = res.Port;
+                OpenInDefaultBrowser();
+                _allowClose = false;
+                HideToTray();
+                _trayIcon?.ShowBalloonTip(5000, "MusicFlow Running in Browser", "WebView2 Runtime was not found; MusicFlow opened in your default browser and remains hosted in the tray.", ToolTipIcon.Info);
+                return;
+            }
+
             // Boot Node.js backend and initialize WebView2 in parallel for ultra-fast launch
             var webViewTask = EnsureWebViewInitializedAsync();
             var serverTask = _serverManager.EnsureRunningAsync(_appDir, SetStatus, _lifetimeCts.Token);
@@ -244,9 +304,9 @@ internal sealed class MainForm : Form
                 _webView.CoreWebView2.Navigate($"http://localhost:{_activePort}/?autoplay=1");
             }
         }
-        catch (WebView2RuntimeNotFoundException)
+        catch (WebView2RuntimeNotFoundException ex)
         {
-            // Graceful fallback if WebView2 runtime isn't present on another machine
+            AppLogger.Warn("WebView2RuntimeNotFoundException fallback", ex);
             if (_activePort == 0 && _appDir != null)
             {
                 try
@@ -254,14 +314,17 @@ internal sealed class MainForm : Form
                     var res = await _serverManager.EnsureRunningAsync(_appDir, SetStatus, _lifetimeCts.Token);
                     _activePort = res.Port;
                 }
-                catch { }
+                catch (Exception startEx)
+                {
+                    AppLogger.Error("Fallback server start failed", startEx);
+                }
             }
 
             if (_activePort != 0)
             {
                 OpenInDefaultBrowser();
-                _allowClose = true;
-                Close();
+                _allowClose = false;
+                HideToTray();
             }
             else
             {
@@ -331,6 +394,28 @@ internal sealed class MainForm : Form
             }
         };
 
+        core.NavigationStarting += (_, args) =>
+        {
+            if (IsLocalhostUri(args.Uri)) return;
+            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var extUri) &&
+                (extUri.Scheme == Uri.UriSchemeHttp || extUri.Scheme == Uri.UriSchemeHttps))
+            {
+                args.Cancel = true;
+                try
+                {
+                    Process.Start(new ProcessStartInfo(extUri.AbsoluteUri) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("Failed opening external link", ex);
+                }
+            }
+            else if (!string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase))
+            {
+                args.Cancel = true;
+            }
+        };
+
         // Route external links to default browser; keep localhost inside the app
         core.NewWindowRequested += (_, args) =>
         {
@@ -349,7 +434,10 @@ internal sealed class MainForm : Form
                 {
                     Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("Failed opening external popup link", ex);
+                }
             }
         };
 
@@ -406,12 +494,14 @@ internal sealed class MainForm : Form
         _webViewReady = true;
     }
 
-    private static bool IsLocalhostUri(string? rawUri)
+    private bool IsLocalhostUri(string? rawUri)
     {
         if (string.IsNullOrEmpty(rawUri)) return false;
         if (!Uri.TryCreate(rawUri, UriKind.Absolute, out var uri)) return false;
-        return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)) return false;
+        bool isLoopback = uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
             || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase);
+        return isLoopback && (_activePort == 0 || uri.Port == _activePort);
     }
 
     private void SetFullScreen(bool enable)
@@ -494,7 +584,10 @@ internal sealed class MainForm : Form
         {
             Process.Start(new ProcessStartInfo($"http://localhost:{port}/") { UseShellExecute = true });
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Failed launching default browser", ex);
+        }
     }
 
     private async Task RestartEngineAsync()
@@ -542,7 +635,7 @@ internal sealed class MainForm : Form
             _trayIcon.Dispose();
         }
         _serverManager.Dispose();
-        try { _webView.Dispose(); } catch { }
+        try { _webView.Dispose(); } catch (Exception ex) { AppLogger.Warn("WebView dispose notice", ex); }
     }
 
     private sealed class WindowBoundsState
@@ -582,7 +675,7 @@ internal sealed class MainForm : Form
                 }
             }
         }
-        catch { }
+        catch (Exception ex) { AppLogger.Warn("RestoreWindowBounds failed", ex); }
 
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1440, 900);
         int w = Math.Min(defaultW, area.Width);
@@ -610,7 +703,7 @@ internal sealed class MainForm : Form
             Directory.CreateDirectory(StateDir);
             File.WriteAllText(WindowStateFile, JsonSerializer.Serialize(state));
         }
-        catch { }
+        catch (Exception ex) { AppLogger.Warn("SaveWindowBounds failed", ex); }
     }
 
     [DllImport("dwmapi.dll")]
@@ -625,7 +718,7 @@ internal sealed class MainForm : Form
         {
             SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1));
         }
-        catch { }
+        catch (Exception ex) { AppLogger.Warn("TrimProcessMemory failed", ex); }
     }
 
     private static void EnableDarkTitleBar(IntPtr hwnd)
@@ -639,6 +732,6 @@ internal sealed class MainForm : Form
                 DwmSetWindowAttribute(hwnd, 19, ref useDark, sizeof(int));
             }
         }
-        catch { }
+        catch (Exception ex) { AppLogger.Warn("EnableDarkTitleBar failed", ex); }
     }
 }

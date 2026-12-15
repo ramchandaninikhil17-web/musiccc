@@ -91,10 +91,12 @@ class LocalServer(
                 .url("https://api.invidious.io/instances.json?sort_by=health")
                 .header("User-Agent", CHROME_UA)
                 .build()
-            val resp = httpClient.newCall(req).execute()
-            val body = resp.body?.string()
-            resp.close()
-            if (!body.isNullOrEmpty()) {
+            var respSuccessful = false
+            val body = httpClient.newCall(req).execute().use { resp ->
+                respSuccessful = resp.isSuccessful
+                resp.body?.string()
+            } ?: ""
+            if (body.isNotEmpty()) {
                 val arr = JsonParser.parseString(body).asJsonArray
                 val healthy = mutableListOf<String>()
                 for (elem in arr) {
@@ -241,10 +243,12 @@ class LocalServer(
                 .url(url)
                 .header("User-Agent", CHROME_UA)
                 .build()
-            val resp = httpClient.newCall(req).execute()
-            val body = resp.body?.string()
-            resp.close()
-            if (resp.isSuccessful && !body.isNullOrEmpty()) {
+            var respSuccessful = false
+            val body = httpClient.newCall(req).execute().use { resp ->
+                respSuccessful = resp.isSuccessful
+                resp.body?.string()
+            } ?: ""
+            if (respSuccessful && body.isNotEmpty()) {
                 val parsed = JsonParser.parseString(body)
                 if (parsed.isJsonArray) {
                     val arr = parsed.asJsonArray
@@ -274,9 +278,11 @@ class LocalServer(
                 .header("Cookie", "SOCS=CAI; CONSENT=YES+")
                 .build()
 
-            val resp = httpClient.newCall(req).execute()
-            val html = resp.body?.string() ?: ""
-            resp.close()
+            var respSuccessful = false
+            val html = httpClient.newCall(req).execute().use { resp ->
+                respSuccessful = resp.isSuccessful
+                resp.body?.string()
+            } ?: ""
 
             val marker = "ytInitialData"
             val idx = html.indexOf(marker)
@@ -364,11 +370,13 @@ class LocalServer(
                     .url(url)
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val arr = JsonParser.parseString(body).asJsonArray
                     for (elem in arr) {
                         val obj = elem.asJsonObject
@@ -458,11 +466,13 @@ class LocalServer(
                     .url(url)
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val adaptive = root.getAsJsonArray("adaptiveFormats") ?: JsonArray()
                     val formats = root.getAsJsonArray("formatStreams") ?: JsonArray()
@@ -633,11 +643,13 @@ class LocalServer(
             try {
                 val url = "$host/api/v1/videos/$videoId"
                 val req = Request.Builder().url(url).header("User-Agent", CHROME_UA).build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val data = JsonParser.parseString(body).asJsonObject
                     return JsonObject().apply {
                         addProperty("id", videoId)
@@ -675,11 +687,13 @@ class LocalServer(
         try {
             val url = "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encode(query)}"
             val req = Request.Builder().url(url).header("User-Agent", CHROME_UA).build()
-            val resp = httpClient.newCall(req).execute()
-            val body = resp.body?.string()
-            resp.close()
+            var respSuccessful = false
+            val body = httpClient.newCall(req).execute().use { resp ->
+                respSuccessful = resp.isSuccessful
+                resp.body?.string()
+            } ?: ""
 
-            if (!body.isNullOrEmpty()) {
+            if (body.isNotEmpty()) {
                 val arr = JsonParser.parseString(body).asJsonArray
                 if (arr.size() >= 2) {
                     val list = arr.get(1).asJsonArray
@@ -834,12 +848,14 @@ class LocalServer(
         if (queryTitle.isNotEmpty()) {
             try {
                 val lrcUrl = "https://lrclib.net/api/get?track_name=${encode(queryTitle)}&artist_name=${encode(queryArtist)}"
-                val req = Request.Builder().url(lrcUrl).header("User-Agent", "MusicFlow/3.0").build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                val req = Request.Builder().url(lrcUrl).header("User-Agent", "MusicFlow/4.0.0-OLEDPro").build()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val syncedText = root.get("syncedLyrics")?.asString
                     val plainText = root.get("plainLyrics")?.asString
@@ -918,12 +934,14 @@ class LocalServer(
 
         try {
             val url = "https://lrclib.net/api/search?q=${encode(query)}"
-            val req = Request.Builder().url(url).header("User-Agent", "MusicFlow/3.0").build()
-            val resp = httpClient.newCall(req).execute()
-            val body = resp.body?.string()
-            resp.close()
+            val req = Request.Builder().url(url).header("User-Agent", "MusicFlow/4.0.0-OLEDPro").build()
+            var respSuccessful = false
+            val body = httpClient.newCall(req).execute().use { resp ->
+                respSuccessful = resp.isSuccessful
+                resp.body?.string()
+            } ?: ""
 
-            if (resp.isSuccessful && !body.isNullOrEmpty()) {
+            if (respSuccessful && body.isNotEmpty()) {
                 val arr = JsonParser.parseString(body).asJsonArray
                 val candidates = JsonArray()
                 for (elem in arr) {
@@ -1013,7 +1031,7 @@ class LocalServer(
         val json = JsonObject().apply {
             addProperty("version", "4.0.0-OLEDPro")
             addProperty("versionCode", 400)
-            addProperty("buildDate", "2026-10-29")
+            addProperty("buildDate", "2026-12-15")
             addProperty("apkUrl", "/MusicFlow.apk")
             addProperty("engine", "Zero-Latency Dual-Buffer 120FPS")
         }
@@ -1025,7 +1043,7 @@ class LocalServer(
         val json = JsonObject().apply {
             addProperty("version", "4.0.0-OLEDPro")
             addProperty("versionCode", 400)
-            addProperty("buildDate", "2026-10-29")
+            addProperty("buildDate", "2026-12-15")
             addProperty("hasUpdate", false) // standalone APK: updates come from a new APK, not this local server
             addProperty("apkUrl", "/MusicFlow.apk")
             val notes = JsonArray().apply {
@@ -1096,11 +1114,13 @@ class LocalServer(
                     .url("$host/api/v1/videos/$videoId")
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val formats = root.getAsJsonArray("formatStreams") ?: JsonArray()
                     val adaptive = root.getAsJsonArray("adaptiveFormats") ?: JsonArray()
@@ -1145,10 +1165,12 @@ class LocalServer(
                 .url("https://musiccc-59kv.onrender.com/api/formats/$videoId")
                 .header("User-Agent", CHROME_UA)
                 .build()
-            val resp = httpClient.newCall(req).execute()
-            val body = resp.body?.string()
-            resp.close()
-            if (resp.isSuccessful && !body.isNullOrEmpty()) {
+            var respSuccessful = false
+            val body = httpClient.newCall(req).execute().use { resp ->
+                respSuccessful = resp.isSuccessful
+                resp.body?.string()
+            } ?: ""
+            if (respSuccessful && body.isNotEmpty()) {
                 return jsonOk(body)
             }
         } catch (e: Exception) {}
@@ -1174,11 +1196,13 @@ class LocalServer(
                     .url("$host/api/v1/videos/$videoId")
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val formatStreams = root.getAsJsonArray("formatStreams") ?: JsonArray()
                     val adaptiveFormats = root.getAsJsonArray("adaptiveFormats") ?: JsonArray()
@@ -1314,11 +1338,13 @@ class LocalServer(
                     .url("$host/api/v1/videos/$videoId")
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val adaptive = root.getAsJsonArray("adaptiveFormats") ?: JsonArray()
 
@@ -1407,11 +1433,13 @@ class LocalServer(
                     .url("$host/api/v1/videos/$videoId")
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val adaptive = root.getAsJsonArray("adaptiveFormats") ?: JsonArray()
 
@@ -1490,11 +1518,13 @@ class LocalServer(
                     .url("$host/api/v1/videos/$videoId")
                     .header("User-Agent", CHROME_UA)
                     .build()
-                val resp = httpClient.newCall(req).execute()
-                val body = resp.body?.string()
-                resp.close()
+                var respSuccessful = false
+                val body = httpClient.newCall(req).execute().use { resp ->
+                    respSuccessful = resp.isSuccessful
+                    resp.body?.string()
+                } ?: ""
 
-                if (resp.isSuccessful && !body.isNullOrEmpty()) {
+                if (respSuccessful && body.isNotEmpty()) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val formats = root.getAsJsonArray("formatStreams") ?: JsonArray()
 

@@ -94,8 +94,8 @@ class CircleToSearchApp:
             except KeyboardInterrupt:
                 break
             except Exception as e:
-                # Don't crash on transient errors
-                time.sleep(0.1)
+                print(f"[CircleToSearch] Loop warning: {e}")
+                time.sleep(0.25)
 
     def _register_hotkey(self):
         """Register the global hotkey."""
