@@ -51,6 +51,7 @@ class PlaybackService : Service() {
     private var currentArtist = ""
     private var currentAlbum = ""
     private var currentDurationMs = 0L
+    private var lastPositionMs = 0L
     private var currentArtwork: Bitmap? = null
     private var currentArtworkUrl = ""
     private var wakeLock: PowerManager.WakeLock? = null
@@ -110,7 +111,8 @@ class PlaybackService : Service() {
             wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MusicFlow:PlaybackWakeLock")
 
             val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            wifiLock = wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "MusicFlow:PlaybackWifiLock")
+            val wifiMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifiLock = wifiManager?.createWifiLock(wifiMode, "MusicFlow:PlaybackWifiLock")
         } catch (_: Exception) {}
         setupMediaSession()
     }
@@ -144,9 +146,22 @@ class PlaybackService : Service() {
                 }
 
                 override fun onSeekTo(pos: Long) {
+                    val clamped = pos.coerceAtLeast(0L)
+                    lastPositionMs = clamped
+                    updatePosition(clamped, currentDurationMs)
+                    val sec = clamped / 1000.0
                     sendCommandToWebView(
-                        "if(typeof audioPlayer!=='undefined'&&audioPlayer){audioPlayer.currentTime=${pos / 1000.0};}"
+                        "if(typeof audioPlayer!=='undefined'&&audioPlayer){if(typeof pendingSeekTarget!=='undefined'){pendingSeekTarget=$sec;pendingSeekExpiry=Date.now()+2500;}audioPlayer.currentTime=$sec;if(typeof npCurrentTime!=='undefined'&&npCurrentTime&&typeof fmtTime==='function')npCurrentTime.textContent=fmtTime($sec);}"
                     )
+                }
+
+                override fun onFastForward() {
+                    val target = (lastPositionMs + 10_000L).let { if (currentDurationMs > 0) it.coerceAtMost(currentDurationMs) else it }
+                    onSeekTo(target)
+                }
+
+                override fun onRewind() {
+                    onSeekTo((lastPositionMs - 10_000L).coerceAtLeast(0L))
                 }
             })
 
@@ -313,7 +328,9 @@ class PlaybackService : Service() {
 
     fun updatePosition(posMs: Long, durMs: Long) {
         if (durMs > 0) currentDurationMs = durMs
+        if (posMs >= 0) lastPositionMs = posMs
         val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+        val speed = if (isPlaying) 1.0f else 0.0f
 
         val playbackState = PlaybackStateCompat.Builder()
             .setActions(
@@ -322,10 +339,12 @@ class PlaybackService : Service() {
                     PlaybackStateCompat.ACTION_PLAY_PAUSE or
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                    PlaybackStateCompat.ACTION_FAST_FORWARD or
+                    PlaybackStateCompat.ACTION_REWIND or
                     PlaybackStateCompat.ACTION_STOP or
                     PlaybackStateCompat.ACTION_SEEK_TO
             )
-            .setState(state, posMs, 1.0f)
+            .setState(state, lastPositionMs, speed)
             .build()
 
         mediaSession.setPlaybackState(playbackState)
@@ -353,6 +372,7 @@ class PlaybackService : Service() {
 
     private fun updatePlaybackState() {
         val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+        val speed = if (isPlaying) 1.0f else 0.0f
 
         val playbackState = PlaybackStateCompat.Builder()
             .setActions(
@@ -361,10 +381,12 @@ class PlaybackService : Service() {
                     PlaybackStateCompat.ACTION_PLAY_PAUSE or
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                    PlaybackStateCompat.ACTION_FAST_FORWARD or
+                    PlaybackStateCompat.ACTION_REWIND or
                     PlaybackStateCompat.ACTION_STOP or
                     PlaybackStateCompat.ACTION_SEEK_TO
             )
-            .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+            .setState(state, lastPositionMs, speed)
             .build()
 
         mediaSession.setPlaybackState(playbackState)
@@ -408,6 +430,7 @@ class PlaybackService : Service() {
             .setContentText(currentArtist)
             .setSubText(currentAlbum)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF1F3D2B.toInt())
             .setContentIntent(pendingLaunch)
             .setDeleteIntent(stopIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

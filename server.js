@@ -10,8 +10,9 @@ const {
   VERSION_INFO,
   INITIAL_PORT,
   HOST,
-  RUNTIME_FILE,
+  RUNNING_ON_CLOUD,
   ensureDir,
+  RUNTIME_FILE,
 } = require('./lib/config');
 const {
   hostGuardMiddleware,
@@ -70,14 +71,30 @@ function publishRuntimeInfo(port) {
 function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  if (RUNNING_ON_CLOUD) {
+    app.set('trust proxy', 1);
+  }
   app.use('/health', hostGuardMiddleware);
   app.use('/api', hostGuardMiddleware);
+  app.use('/MusicFlow.apk', hostGuardMiddleware);
   app.use(corsMiddleware);
   app.use('/api', pinAuthMiddleware);
   app.use(express.json({ limit: '2mb' }));
+  app.use((err, req, res, next) => {
+    if (err && err.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Request payload too large' });
+    }
+    if (err && (err instanceof SyntaxError || err.type === 'entity.parse.failed') && err.status === 400) {
+      return res.status(400).json({ error: 'Invalid JSON request body' });
+    }
+    next(err);
+  });
+
+  // Mount system router before static middleware so /MusicFlow.apk always serves
+  // the canonical root APK with explicit headers and hostGuardMiddleware protection.
+  app.use(createSystemRouter({ getActivePort: () => activePort }));
   app.use(express.static(path.join(ROOT_DIR, 'public'), { etag: false, maxAge: 0 }));
 
-  app.use(createSystemRouter({ getActivePort: () => activePort }));
   app.use(createSearchRouter());
   app.use(createMediaRouter());
   app.use(createAiRouter());

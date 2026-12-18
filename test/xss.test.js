@@ -72,6 +72,9 @@ check(/Download failed: \$\{safeErrMsg\}/.test(appSrc), 'download failure toast 
 check(/AI Error: \$\{esc\(/.test(appSrc), 'AI Discover error panel escapes e.message');
 check(/data-plid="\$\{escId\(pl\.id\)\}"/.test(appSrc), 'playlist card data-plid uses escId()');
 check(!/onclick="TrendingManager\.load\('\$\{region\}'\)"/.test(appSrc), 'TrendingManager retry button uses event listener, not inline onclick interpolation');
+check(!/onclick="ChartsManager\.load\('\$\{chart\}'\)"/.test(appSrc), 'ChartsManager retry button uses event listener, not inline onclick interpolation');
+check(/>\$\{esc\(msg\)\}<\/p>/.test(appSrc), 'AiDiscoverManager._showThinking escapes msg');
+check(/<span>\$\{esc\(p\.emoji \|\| '🎭'\)\}<\/span>/.test(appSrc), 'MoodMixManager escapes preset emoji');
 
 console.log(`\nXSS tests: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

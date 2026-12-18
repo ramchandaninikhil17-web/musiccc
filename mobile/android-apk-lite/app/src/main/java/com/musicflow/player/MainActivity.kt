@@ -451,8 +451,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendSpeechEvent(type: String, data: String) {
-        val safeData = data.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ").replace("\r", "")
-        val js = "if(window.MusicFlowNativeSpeech && typeof window.MusicFlowNativeSpeech.handleNativeSpeechEvent === 'function'){ window.MusicFlowNativeSpeech.handleNativeSpeechEvent('$type', '$safeData'); } else if(window.VoiceAssistant && typeof window.VoiceAssistant.handleNativeSpeech === 'function'){ window.VoiceAssistant.handleNativeSpeech('$type', '$safeData'); }"
+        val safeType = org.json.JSONObject.quote(type)
+        val safeData = org.json.JSONObject.quote(data)
+        val js = "if(window.MusicFlowNativeSpeech && typeof window.MusicFlowNativeSpeech.handleNativeSpeechEvent === 'function'){ window.MusicFlowNativeSpeech.handleNativeSpeechEvent($safeType, $safeData); } else if(window.VoiceAssistant && typeof window.VoiceAssistant.handleNativeSpeech === 'function'){ window.VoiceAssistant.handleNativeSpeech($safeType, $safeData); }"
         runOnUiThread {
             webView.evaluateJavascript(js, null)
         }
@@ -503,8 +504,12 @@ class MainActivity : AppCompatActivity() {
         override fun onPermissionRequest(request: PermissionRequest?) {
             runOnUiThread {
                 try {
-                    val originHost = request?.origin?.host
-                    if (originHost == "127.0.0.1" || originHost == "localhost") {
+                    val origin = request?.origin
+                    val isTrustedLocal = origin != null &&
+                        origin.scheme == "http" &&
+                        (origin.host == "127.0.0.1" || origin.host == "localhost") &&
+                        origin.port == LOCAL_PORT
+                    if (isTrustedLocal) {
                         request?.grant(request.resources)
                     } else {
                         request?.deny()
@@ -1088,6 +1093,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Compatibility aliases called by public/js/app.js (syncBridge*)
+        @JavascriptInterface
+        fun syncPlaybackState(playing: Boolean) {
+            updatePlaybackState(playing)
+        }
+
+        @JavascriptInterface
+        fun syncMetadata(id: String, title: String, artist: String, artworkUrl: String) {
+            updateMetadata(title, artist, "MusicFlow", artworkUrl, 0L)
+        }
+
+        @JavascriptInterface
+        fun syncQueue(queueJson: String) {
+            updateQueue(queueJson)
+        }
+
         @JavascriptInterface
         fun nextTrack() {
             runOnUiThread {
@@ -1178,24 +1199,38 @@ class MainActivity : AppCompatActivity() {
                     val client = okhttp3.OkHttpClient.Builder()
                         .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                         .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                        .followRedirects(false)
                         .followSslRedirects(false)
                         .build()
 
                     val request = okhttp3.Request.Builder().url(resolvedUrl).build()
-                    val response = client.newCall(request).execute()
-                    if (!response.isSuccessful) {
-                        runOnUiThread { Toast.makeText(this@MainActivity, "Update download failed (HTTP ${response.code})", Toast.LENGTH_LONG).show() }
+                    val apkFile = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "MusicFlow_update.apk")
+                    var downloadOk = false
+                    var httpCode = 0
+                    client.newCall(request).execute().use { response ->
+                        httpCode = response.code
+                        if (response.isSuccessful) {
+                            response.body?.byteStream()?.use { input ->
+                                FileOutputStream(apkFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            downloadOk = apkFile.exists() && apkFile.length() > 0
+                        }
+                    }
+                    if (!downloadOk) {
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Update download failed (HTTP $httpCode)", Toast.LENGTH_LONG).show() }
                         return@execute
                     }
 
-                    val apkFile = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "MusicFlow_update.apk")
-                    response.body?.byteStream()?.use { input ->
-                        FileOutputStream(apkFile).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-
                     runOnUiThread {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                            Toast.makeText(this@MainActivity, "Enable 'Install unknown apps' for MusicFlow to update.", Toast.LENGTH_LONG).show()
+                            try {
+                                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                            } catch (_: Exception) {}
+                            return@runOnUiThread
+                        }
                         try {
                             val apkUri = FileProvider.getUriForFile(
                                 this@MainActivity,
@@ -1225,25 +1260,46 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun saveTrackToDevice(base64Data: String, filename: String, title: String, artist: String) {
             executor.execute {
+                val safeFilename = filename.replace(Regex("[^a-zA-Z0-9 _.-]"), "").ifEmpty { "song_${System.currentTimeMillis()}.mp3" }
                 try {
                     val rawBytes = Base64.decode(base64Data, Base64.DEFAULT)
-                    val safeFilename = filename.replace(Regex("[^a-zA-Z0-9 _.-]"), "").ifEmpty { "song_${System.currentTimeMillis()}.mp3" }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Audio.Media.DISPLAY_NAME, safeFilename)
+                            put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+                            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/MusicFlow")
+                            if (title.isNotBlank()) put(MediaStore.Audio.Media.TITLE, title)
+                            if (artist.isNotBlank()) put(MediaStore.Audio.Media.ARTIST, artist)
+                            put(MediaStore.Audio.Media.IS_PENDING, 1)
+                        }
+                        val resolver = contentResolver
+                        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            resolver.openOutputStream(uri)?.use { it.write(rawBytes) }
+                            values.clear()
+                            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+                            resolver.update(uri, values, null, null)
+                        } else {
+                            throw IllegalStateException("MediaStore insert returned null")
+                        }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val musicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MusicFlow")
+                        if (!musicDir.exists()) musicDir.mkdirs()
 
-                    val musicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MusicFlow")
-                    if (!musicDir.exists()) musicDir.mkdirs()
+                        val targetFile = File(musicDir, safeFilename)
+                        FileOutputStream(targetFile).use { fos ->
+                            fos.write(rawBytes)
+                            fos.flush()
+                        }
 
-                    val targetFile = File(musicDir, safeFilename)
-                    FileOutputStream(targetFile).use { fos ->
-                        fos.write(rawBytes)
-                        fos.flush()
-                    }
-
-                    MediaScannerConnection.scanFile(
-                        this@MainActivity,
-                        arrayOf(targetFile.absolutePath),
-                        arrayOf("audio/mpeg")
-                    ) { path, uri ->
-                        Log.i(TAG, "MediaScanner indexed: $path -> $uri")
+                        MediaScannerConnection.scanFile(
+                            this@MainActivity,
+                            arrayOf(targetFile.absolutePath),
+                            arrayOf("audio/mpeg")
+                        ) { path, uri ->
+                            Log.i(TAG, "MediaScanner indexed: $path -> $uri")
+                        }
                     }
 
                     runOnUiThread {
@@ -1253,7 +1309,6 @@ class MainActivity : AppCompatActivity() {
                     Log.e(TAG, "Failed to save to public Music dir: ${e.message}", e)
                     try {
                         val fallbackDir = getExternalFilesDir(Environment.DIRECTORY_MUSIC)
-                        val safeFilename = filename.replace(Regex("[^a-zA-Z0-9 _.-]"), "").ifEmpty { "song_${System.currentTimeMillis()}.mp3" }
                         val targetFile = File(fallbackDir, safeFilename)
                         FileOutputStream(targetFile).use { it.write(Base64.decode(base64Data, Base64.DEFAULT)) }
                         runOnUiThread {

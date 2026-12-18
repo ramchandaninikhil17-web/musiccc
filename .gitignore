@@ -59,13 +59,17 @@ data/
 *.jks
 *.keystore
 keystore.properties
+mobile/android-apk-lite/keystore.properties
+mobile/android-apk-lite/release-key.jks
 local.properties
 .env
 .env.*
 !.env.example
 apk-output/
+app/release/
 *.apk
 *.aab
+CircleToSearch/__pycache__/
 
 # Generated web dist bundle (rebuilt via npm run build:web)
 public/dist/

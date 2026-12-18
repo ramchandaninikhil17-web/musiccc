@@ -87,15 +87,15 @@
       cancelBtn.type = 'button';
       cancelBtn.className = 'pill-action-btn';
       cancelBtn.textContent = cancelText;
-      cancelBtn.style.cssText = 'min-height:44px;padding:8px 16px;background:rgba(255,255,255,0.08);';
+      cancelBtn.style.cssText = 'min-height:44px;padding:8px 16px;background:var(--surface);color:var(--text);';
 
       const okBtn = document.createElement('button');
       okBtn.type = 'button';
       okBtn.className = 'pill-action-btn';
       okBtn.textContent = confirmText;
       okBtn.style.cssText = danger
-        ? 'min-height:44px;padding:8px 18px;background:#ef4444;color:#fff;font-weight:700;'
-        : 'min-height:44px;padding:8px 18px;background:var(--accent);color:#000;font-weight:700;';
+        ? 'min-height:44px;padding:8px 18px;background:var(--danger);color:#FBF6E9;font-weight:700;'
+        : 'min-height:44px;padding:8px 18px;background:var(--action);color:var(--action-text);font-weight:700;';
 
       const prevFocus = document.activeElement;
       const cleanup = (answer) => {
@@ -956,8 +956,14 @@
   }
 
   function createOrbs() {
-    if (!bgAnimation) return;
-    for (let i = 0; i < 3; i++) { const o = document.createElement('div'); o.classList.add('orb'); bgAnimation.appendChild(o); }
+    // Low-end / Neo-Brutalist: static flat canvas, zero blurred animated orbs.
+    const lowEnd = (navigator.deviceMemory && navigator.deviceMemory <= 4)
+      || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
+      || Storage.get('reduce_effects', false) === true
+      || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    document.documentElement.classList.toggle('low-end-mode', !!lowEnd);
+    if (document.body) document.body.classList.add('is-paused');
+    if (bgAnimation) bgAnimation.innerHTML = '';
   }
 
   /* ================================================================
@@ -980,6 +986,13 @@
       }
     }
     if ($('#settingTheme')) $('#settingTheme').value = currentTheme;
+    // Re-apply Poster Colour soft tint for light vs dark/oled contrast
+    if (typeof AmbientThemeExtractor !== 'undefined' && AmbientThemeExtractor.lastPoster) {
+      AmbientThemeExtractor.applyVars(AmbientThemeExtractor.lastPoster, AmbientThemeExtractor.lastSource);
+    } else {
+      const meta = document.getElementById('themeColorMeta') || document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', currentTheme === 'light' ? '#F3EBD8' : (currentTheme === 'dark' ? '#16140F' : '#0B0A08'));
+    }
     // Re-apply the accent color studio on theme change so colors never get wiped
     if (typeof ThemeStudioManager !== 'undefined' && typeof ThemeStudioManager.applyAccent === 'function') {
       const savedColor = Storage.get('accent_color', 'indigo');
@@ -1140,7 +1153,18 @@
       Storage.flushBeacon();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') { ResumeManager.save(); Storage.flushBeacon(); }
+      const hidden = document.visibilityState === 'hidden';
+      if (hidden) {
+        ResumeManager.save();
+        Storage.flushBeacon();
+        if (document.body) document.body.classList.add('is-paused');
+        if (typeof CanvasPiPManager !== 'undefined') CanvasPiPManager.stopRenderLoop();
+      } else {
+        if (document.body) document.body.classList.toggle('is-paused', !isPlaying);
+        if (typeof CanvasPiPManager !== 'undefined' && document.pictureInPictureElement && isPlaying) {
+          CanvasPiPManager.startRenderLoop();
+        }
+      }
     });
 
     // Theme cycling: Dark -> Light -> OLED -> Dark
@@ -1895,9 +1919,12 @@
 
     // 0ms Instant Retrieval from IndexedDB
     const cacheKey = 'search_' + (isExplicitLyrics ? 'lyr_' : '') + effectiveQuery.toLowerCase();
+    let servedFromCache = false;
     if (typeof IndexedDBCache !== 'undefined') {
       const cached = await IndexedDBCache.get(cacheKey);
+      if (requestId !== searchRequestId) return;
       if (cached && Array.isArray(cached) && cached.length > 0) {
+        servedFromCache = true;
         searchResults = cached;
         renderResults(cached);
         searchLoading.classList.remove('active');
@@ -1909,54 +1936,76 @@
 
     try {
       let results = [];
+      let searchAttempted = false;
+      let searchSucceeded = false;
 
       if (isExplicitLyrics) {
         // Query specialized lyrics search engine
+        searchAttempted = true;
+        let timeoutId = null;
         try {
-          const timeoutId = setTimeout(() => controller.abort(), 16000);
+          timeoutId = setTimeout(() => controller.abort(), 16000);
           const res = await fetch(`/api/lyrics-search?q=${encodeURIComponent(effectiveQuery)}`, { signal: controller.signal });
-          clearTimeout(timeoutId);
           if (res.ok) {
+            searchSucceeded = true;
             const data = await res.json();
             if (data && Array.isArray(data.results) && data.results.length > 0) {
               results = data.results;
             }
           }
-        } catch (e) {}
+        } catch (e) {
+          if (e && e.name === 'AbortError' && requestId !== searchRequestId) return;
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
 
         // Fallback to standard lyrics query if lyrics search returned empty
         if (!results || results.length === 0) {
           try {
             const res = await fetch(`/api/search?q=${encodeURIComponent(effectiveQuery + ' lyrics')}`, { signal: controller.signal });
             if (res.ok) {
+              searchSucceeded = true;
               const items = await res.json();
               results = (items || []).map(item => Object.assign({}, item, { isLyricsMatch: true, confidence: 85, matchedSnippet: effectiveQuery }));
             }
-          } catch (e) {}
+          } catch (e) {
+            if (e && e.name === 'AbortError' && requestId !== searchRequestId) return;
+          }
         }
       } else {
         // Standard high-performance search (with direct YouTube link support)
+        searchAttempted = true;
+        let timeoutId = null;
         try {
-          const timeoutId = setTimeout(() => controller.abort(), 15000);
+          timeoutId = setTimeout(() => controller.abort(), 15000);
           const res = await fetch(`/api/search?q=${encodeURIComponent(effectiveQuery)}`, { signal: controller.signal });
-          clearTimeout(timeoutId);
           if (res.ok) {
+            searchSucceeded = true;
             results = await res.json();
             if (isYtLink && results && results.length > 0) {
               toast(`🔗 Loaded YouTube track: ${results[0].title || directYtId}`);
             }
           }
-        } catch (e) {}
+        } catch (e) {
+          if (e && e.name === 'AbortError' && requestId !== searchRequestId) return;
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
 
-        if (!results || results.length === 0) {
-          results = await CloudMusicEngine.search(effectiveQuery);
+        if ((!results || results.length === 0) && !controller.signal.aborted) {
+          const cloudRes = await CloudMusicEngine.search(effectiveQuery).catch(() => []);
+          if (cloudRes && cloudRes.length > 0) {
+            results = cloudRes;
+            searchSucceeded = true;
+          }
         }
 
         // Smart lyrics detection fallback: if query looks like lyrics (> 4 words) and gave few results, check lyrics
-        if ((!results || results.length < 3) && !isYtLink && effectiveQuery.split(' ').length >= 4) {
+        if ((!results || results.length < 3) && !isYtLink && effectiveQuery.split(' ').length >= 4 && !controller.signal.aborted) {
           try {
             const lres = await fetch(`/api/lyrics-search?q=${encodeURIComponent(effectiveQuery)}`, { signal: controller.signal });
             if (lres.ok) {
+              searchSucceeded = true;
               const ldata = await lres.json();
               if (ldata && Array.isArray(ldata.results) && ldata.results.length > 0) {
                 const existingIds = new Set((results || []).map(r => r.id));
@@ -1969,6 +2018,13 @@
       }
 
       if (requestId !== searchRequestId) return;
+
+      if (searchAttempted && !searchSucceeded && (!results || results.length === 0)) {
+        if (!servedFromCache) {
+          throw new Error('Search request failed');
+        }
+        return;
+      }
 
       searchResults = results || [];
       if (searchResults.length > 0 && typeof IndexedDBCache !== 'undefined') {
@@ -2105,6 +2161,13 @@
 
   function playSong(song) {
     if (!song || !song.id) return;
+    if (YouTubeDirectPlayer.isActive) {
+      YouTubeDirectPlayer.stop();
+    }
+    if (ResumeManager.safetyTimer) {
+      clearTimeout(ResumeManager.safetyTimer);
+      ResumeManager.safetyTimer = null;
+    }
     recordListenTime();
     audioRetryCount = 0;
 
@@ -2123,6 +2186,8 @@
     CrossfadeManager.onTrackStart(song);
 
     npThumbnail.src = thumb(song);
+    const _npWrap = $('#npThumbWrap');
+    if (_npWrap) _npWrap.classList.remove('art-missing');
     npTitle.textContent = song.title;
     npChannel.textContent = song.channel;
     updateLikeBtn();
@@ -2150,6 +2215,8 @@
           }
           audioPlayer.src = url;
           startPlayback(song);
+        }).catch(() => {
+          if (currentSong === song) toast('Could not load downloaded offline file.');
         });
       }
     } else if (song.isLocal) {
@@ -2167,6 +2234,8 @@
         }
         audioPlayer.src = url;
         startPlayback(song);
+      }).catch(() => {
+        if (currentSong === song) toast('Could not load local audio file.');
       });
     } else if (song.isCloud) {
       // Once the Web Audio graph exists it taps the element directly, and a
@@ -2266,6 +2335,11 @@
     if (pauseIcon) pauseIcon.style.display = playing ? '' : 'none';
     if (playPauseBtn) playPauseBtn.title = playing ? 'Pause' : 'Play';
     if (nowPlayingBar) nowPlayingBar.classList.toggle('playing', playing);
+    if (document.body) document.body.classList.toggle('is-paused', !playing);
+    if (typeof CanvasPiPManager !== 'undefined' && document.pictureInPictureElement) {
+      if (playing && !document.hidden) CanvasPiPManager.startRenderLoop();
+      else { CanvasPiPManager.stopRenderLoop(); CanvasPiPManager.drawFrame(); }
+    }
     
     // Sync with Apple Orb, Dynamic Island, Spotify Mobile & MediaSession
     AppleOrbController.setPlaying(playing);
@@ -2435,7 +2509,7 @@
       return;
     }
 
-    if (song.isLocal) {
+    if (song.isLocal || song.isDownloaded) {
       audioRetryCount = 0;
       toast(`Your browser could not play "${(song.title || 'local track').slice(0, 20)}".`);
       return;
@@ -2444,7 +2518,7 @@
     // ── Standard YT stream: Retry up to 3 times with fresh server stream URLs ──
     // before falling back to the YouTube Direct IFrame Player. This ensures a
     // transient Invidious/CDN hiccup doesn't skip songs unnecessarily.
-    if (!song.isLocal && !song.isCloud) {
+    if (!song.isLocal && !song.isDownloaded && !song.isCloud) {
       audioRetryCount++;
       console.log(`[MusicFlow] Audio error for ${song.id}, attempt ${audioRetryCount}/3, code=${code}`);
 
@@ -2556,6 +2630,7 @@
     pendingSeek: null,
     lastSaveAt: 0,
     fadeTimer: null,
+    safetyTimer: null,
 
     // Called from onTimeUpdate, which fires ~4x a second. localStorage writes
     // are synchronous, so this is throttled hard.
@@ -2633,11 +2708,13 @@
     start(song, position) {
       if (!song || !song.id) return;
       this.pendingSeek = position > 5 ? position : null;
+      if (this.safetyTimer) { clearTimeout(this.safetyTimer); this.safetyTimer = null; }
 
       // Silence before the first sample, then fade up once audio truly starts.
       audioPlayer.volume = 0;
       const onPlaying = () => {
         audioPlayer.removeEventListener('playing', onPlaying);
+        if (this.safetyTimer) { clearTimeout(this.safetyTimer); this.safetyTimer = null; }
         this.fadeIn(900);
       };
       audioPlayer.addEventListener('playing', onPlaying);
@@ -2645,7 +2722,12 @@
       // Safety net: if playback never starts — blocked autoplay, dead stream,
       // missing local file — restore the volume. Leaving a silent player behind
       // a full-looking slider is exactly the sleep-timer bug all over again.
-      setTimeout(() => {
+      this.safetyTimer = setTimeout(() => {
+        this.safetyTimer = null;
+        if (currentSong !== song) {
+          audioPlayer.removeEventListener('playing', onPlaying);
+          return;
+        }
         if (!this.fadeTimer && audioPlayer.paused) {
           audioPlayer.removeEventListener('playing', onPlaying);
           audioPlayer.volume = steadyVolume();
@@ -3957,7 +4039,7 @@
       return `
       <div class="result-card ${isCurrent(item.id) ? 'playing' : ''}" data-id="${escId(item.id)}" data-idx="${i}">
         <div class="card-thumbnail">
-          <img src="${thumb(item)}" alt="" loading="lazy" />
+          <img src="${thumb(item).replace(/\/(hq720|maxresdefault|sddefault)\.jpg(\?.*)?$/i, '/mqdefault.jpg')}" alt="" loading="lazy" decoding="async" width="320" height="180" />
           <span class="card-duration">${fmtDur(item.duration)}</span>
           <div class="card-play-overlay" data-action="play"><div class="overlay-play-btn"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg></div></div>
         </div>
@@ -4256,6 +4338,10 @@
 
   function removeFromQueue(idx) {
     if (idx < 0 || idx >= queue.length) return;
+    const removed = queue[idx];
+    if (removed && removed.id) {
+      shuffleBag = shuffleBag.filter(id => id !== removed.id);
+    }
 
     if (idx !== currentIndex) {
       queue.splice(idx, 1);
@@ -4271,7 +4357,12 @@
     queue.splice(idx, 1);
     if (!queue.length) {
       currentIndex = -1;
+      currentSong = null;
       audioPlayer.pause();
+      if (typeof YouTubeDirectPlayer !== 'undefined' && YouTubeDirectPlayer.isActive) YouTubeDirectPlayer.stop();
+      if (typeof npTitle !== 'undefined' && npTitle) npTitle.textContent = 'Select a song';
+      if (typeof npChannel !== 'undefined' && npChannel) npChannel.textContent = 'MusicFlow';
+      if (typeof document !== 'undefined') document.title = 'MusicFlow';
       updateQueueUI();
       toast('Removed — queue is now empty');
       return;
@@ -4315,7 +4406,7 @@
     queueList.innerHTML = queue.map((s, i) => `
       <div class="queue-item ${i === currentIndex ? 'active' : ''}" data-idx="${i}" draggable="true">
         <span class="qi-grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
-        <div class="qi-thumb"><img src="${thumb(s)}" alt="" loading="lazy" /></div>
+        <div class="qi-thumb"><img src="${thumb(s).replace(/\/(hq720|maxresdefault|sddefault)\.jpg(\?.*)?$/i, '/mqdefault.jpg')}" alt="" loading="lazy" decoding="async" width="44" height="44" /></div>
         <div class="qi-info"><div class="qi-title">${esc(s.title)}</div><div class="qi-channel">${esc(s.channel)}</div></div>
         <button class="qi-btn" data-action="qup" title="Move up" aria-label="Move up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
         <button class="qi-btn" data-action="qdown" title="Move down" aria-label="Move down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
@@ -4755,6 +4846,9 @@
     return `${h}p`;
   }
 
+  let dlBarHideTimer = null;
+  let dlBarHideAnimTimer = null;
+
   async function downloadSong(song, isRetry = false, dlFormat, dlQuality) {
     if (!song || !song.id) { toast('No song selected'); return; }
     if (song.isLocal) {
@@ -4808,6 +4902,8 @@
     const trackLabel = (song.title || 'track').slice(0, 40);
 
     // Show the bar
+    if (dlBarHideTimer) { clearTimeout(dlBarHideTimer); dlBarHideTimer = null; }
+    if (dlBarHideAnimTimer) { clearTimeout(dlBarHideAnimTimer); dlBarHideAnimTimer = null; }
     if (dlBar) {
       dlBar.style.display = '';
       dlBar.className = 'download-bar dl-bar-active';
@@ -4825,16 +4921,26 @@
     let dlBarCloseHandler = null;
     if (dlBarClose) {
       dlBarCloseHandler = () => {
-        if (dlBar) { dlBar.classList.add('dl-bar-hiding'); setTimeout(() => { dlBar.style.display = 'none'; }, 400); }
+        if (dlBarHideTimer) { clearTimeout(dlBarHideTimer); dlBarHideTimer = null; }
+        if (dlBar) {
+          dlBar.classList.add('dl-bar-hiding');
+          dlBarHideAnimTimer = setTimeout(() => { dlBar.style.display = 'none'; }, 400);
+        }
       };
       dlBarClose.onclick = dlBarCloseHandler;
     }
 
     const hideBarAfterDelay = (ms = 3000) => {
-      setTimeout(() => {
+      if (dlBarHideTimer) clearTimeout(dlBarHideTimer);
+      if (dlBarHideAnimTimer) clearTimeout(dlBarHideAnimTimer);
+      dlBarHideTimer = setTimeout(() => {
+        dlBarHideTimer = null;
         if (dlBar && dlBar.style.display !== 'none') {
           dlBar.classList.add('dl-bar-hiding');
-          setTimeout(() => { dlBar.style.display = 'none'; }, 400);
+          dlBarHideAnimTimer = setTimeout(() => {
+            dlBarHideAnimTimer = null;
+            if (dlBar.classList.contains('dl-bar-hiding')) dlBar.style.display = 'none';
+          }, 400);
         }
       }, ms);
     };
@@ -4842,7 +4948,12 @@
     let objectUrl = null;
     let progressToast = null;
     const downloadController = new AbortController();
-    const downloadTimeout = setTimeout(() => downloadController.abort(), isVideo ? 600000 : 180000);
+    const timeoutDuration = isVideo ? 600000 : 180000;
+    let downloadTimeout = setTimeout(() => downloadController.abort(), timeoutDuration);
+    const resetDownloadTimeout = () => {
+      clearTimeout(downloadTimeout);
+      downloadTimeout = setTimeout(() => downloadController.abort(), isVideo ? 180000 : 90000);
+    };
 
     try {
       const params = new URLSearchParams({
@@ -4873,7 +4984,7 @@
         signal: downloadController.signal,
       });
 
-      clearTimeout(downloadTimeout);
+      resetDownloadTimeout();
 
       if (!response.ok) {
         let detail = `Server responded ${response.status}`;
@@ -4920,6 +5031,7 @@
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          resetDownloadTimeout();
           chunks.push(value);
           received += value.length;
           const pct = Math.min(100, Math.round((received / contentLength) * 100));
@@ -5007,13 +5119,13 @@
       const finalExt = (serverExt || ext).toLowerCase();
       filename = filename.replace(/\.(mp4|mkv|webm|mov|m4a|mp3)$/i, '') + '.' + finalExt;
 
-      // Save to in-app Offline Storage
-      if (typeof DownloadedSongsManager !== 'undefined') {
+      // Save audio tracks to in-app Offline Storage (skip huge video blobs to avoid WebView/IDB OOM)
+      if (!isVideo && typeof DownloadedSongsManager !== 'undefined') {
         DownloadedSongsManager.addTrack(song, blob, filename);
       }
 
-      // Forward bytes to Android native storage & MediaScanner
-      if (window.MusicFlowAndroid && typeof window.MusicFlowAndroid.saveTrackToDevice === 'function') {
+      // Forward audio bytes to Android native storage & MediaScanner
+      if (!isVideo && window.MusicFlowAndroid && typeof window.MusicFlowAndroid.saveTrackToDevice === 'function') {
         try {
           const reader = new FileReader();
           reader.onloadend = () => {
@@ -5853,9 +5965,12 @@
     if (speedPopup && speedPopup.style.display === 'flex') { speedPopup.style.display = 'none'; return true; }
 
     const rubyModal = $('#rubyVoiceModal');
-    if (rubyModal && (rubyModal.classList.contains('open') || rubyModal.style.display === 'flex')) {
-      if (typeof RubyVoiceUI !== 'undefined' && RubyVoiceUI.closeModal) RubyVoiceUI.closeModal();
-      else rubyModal.style.display = 'none';
+    if (rubyModal && (rubyModal.classList.contains('active') || rubyModal.classList.contains('open') || rubyModal.style.display === 'flex')) {
+      if (typeof RubyVoiceUI !== 'undefined' && RubyVoiceUI.close) RubyVoiceUI.close();
+      else {
+        rubyModal.classList.remove('active');
+        rubyModal.style.display = 'none';
+      }
       return true;
     }
 
@@ -5868,9 +5983,9 @@
     }
 
     const sfp = $('#spotifyFullscreenPlayer');
-    if (sfp && sfp.classList.contains('open')) {
+    if (sfp && (sfp.classList.contains('active') || sfp.classList.contains('open'))) {
       if (typeof SpotifyMobileController !== 'undefined' && SpotifyMobileController.closeFullscreen) SpotifyMobileController.closeFullscreen();
-      else sfp.classList.remove('open');
+      else sfp.classList.remove('active', 'open');
       return true;
     }
 
@@ -6241,11 +6356,19 @@
 
     startRenderLoop() {
       if (this.animId) cancelAnimationFrame(this.animId);
-      const loop = () => {
-        this.drawFrame();
-        if (document.pictureInPictureElement) {
-          this.animId = requestAnimationFrame(loop);
+      if (document.hidden || !isPlaying) { this.drawFrame(); return; }
+      const lowEnd = document.documentElement.classList.contains('low-end-mode');
+      let lastDraw = 0;
+      const loop = (ts) => {
+        if (!document.pictureInPictureElement || document.hidden || !isPlaying) {
+          this.animId = null;
+          return;
         }
+        if (!lowEnd || ts - lastDraw >= 33) {
+          lastDraw = ts;
+          this.drawFrame();
+        }
+        this.animId = requestAnimationFrame(loop);
       };
       this.animId = requestAnimationFrame(loop);
     },
@@ -6258,6 +6381,8 @@
     updateSong(song) {
       if (song) {
         this.cachedThumbImg.src = thumb(song);
+        this.cachedThumbImg.onload = () => { if (document.pictureInPictureElement) this.drawFrame(); };
+        if (document.pictureInPictureElement) this.drawFrame();
       }
     },
 
@@ -6266,90 +6391,77 @@
       if (!ctx || !this.canvas) return;
       const w = this.canvas.width;
       const h = this.canvas.height;
+      const cs = getComputedStyle(document.documentElement);
+      const poster = cs.getPropertyValue('--poster').trim() || '#1F3D2B';
+      const ink = cs.getPropertyValue('--poster-ink').trim() || '#F3EBD8';
+      const paper = '#FBF6E9';
+      const borderInk = '#15130F';
 
-      // Dark Glass Background
-      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-      bgGrad.addColorStop(0, '#0f172a');
-      bgGrad.addColorStop(0.5, '#1e1b4b');
-      bgGrad.addColorStop(1, '#090d16');
-      ctx.fillStyle = bgGrad;
+      // Flat Neo-Brutalist solid poster background (zero gradient, zero blur)
+      ctx.fillStyle = poster;
       ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = borderInk;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, w - 6, h - 6);
 
-      // Artwork Rounded Box
-      const artSize = 160;
-      const artX = 30;
-      const artY = (h - artSize) / 2;
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(99, 102, 241, 0.45)';
-      ctx.shadowBlur = 24;
-      ctx.beginPath();
-      ctx.roundRect(artX, artY, artSize, artSize, 18);
-      ctx.fillStyle = '#1e293b';
-      ctx.fill();
-      ctx.restore();
+      // Artwork square sleeve with hard offset shadow
+      const artSize = 152;
+      const artX = 28;
+      const artY = Math.round((h - artSize) / 2);
+      ctx.fillStyle = borderInk;
+      ctx.fillRect(artX + 6, artY + 6, artSize, artSize);
+      ctx.fillStyle = paper;
+      ctx.fillRect(artX, artY, artSize, artSize);
 
       if (this.cachedThumbImg.complete && this.cachedThumbImg.naturalWidth) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(artX, artY, artSize, artSize, 18);
-        ctx.clip();
         ctx.drawImage(this.cachedThumbImg, artX, artY, artSize, artSize);
-        ctx.restore();
+      } else {
+        ctx.fillStyle = borderInk;
+        ctx.font = 'bold 56px Georgia, serif';
+        ctx.fillText('♪', artX + 58, artY + 96);
       }
+      ctx.strokeStyle = borderInk;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(artX, artY, artSize, artSize);
 
-      // Title & Channel info
+      // Title & Channel
       const textX = artX + artSize + 24;
-      ctx.fillStyle = '#818cf8';
-      ctx.font = 'bold 13px Inter, sans-serif';
-      ctx.fillText('🎵 MUSICFLOW MINI', textX, artY + 24);
+      ctx.fillStyle = ink;
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.fillText('MUSICFLOW • NOW PLAYING', textX, artY + 22);
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 18px Inter, sans-serif';
-      const title = (currentSong?.title || 'MusicFlow').slice(0, 24);
-      ctx.fillText(title, textX, artY + 54);
+      ctx.font = 'bold 18px Georgia, serif';
+      ctx.fillText((currentSong?.title || 'MusicFlow').slice(0, 22), textX, artY + 52);
 
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '14px Inter, sans-serif';
-      const channel = (currentSong?.channel || 'Ready to Play').slice(0, 28);
-      ctx.fillText(channel, textX, artY + 80);
+      ctx.font = '13px Inter, sans-serif';
+      ctx.fillText((currentSong?.channel || 'Ready to Play').slice(0, 28), textX, artY + 78);
 
-      // Visualizer soundbars
-      const bars = 8;
-      const barW = 6;
-      const now = Date.now() / 200;
+      // Flat bar meter (static when paused/low-end)
+      const bars = 8, barW = 8;
+      const lowEnd = document.documentElement.classList.contains('low-end-mode');
+      const now = Date.now() / 220;
       for (let i = 0; i < bars; i++) {
-        const bh = isPlaying ? Math.abs(Math.sin(now + i * 0.8)) * 26 + 6 : 4;
-        const bx = textX + i * (barW + 5);
-        const by = artY + 115 - bh;
-        ctx.fillStyle = isPlaying ? '#a855f7' : '#475569';
-        ctx.beginPath();
-        ctx.roundRect(bx, by, barW, bh, 3);
-        ctx.fill();
+        const bh = (isPlaying && !lowEnd) ? Math.abs(Math.sin(now + i * 0.8)) * 26 + 6 : (isPlaying ? 12 + (i % 3) * 6 : 4);
+        ctx.fillStyle = ink;
+        ctx.fillRect(textX + i * (barW + 5), artY + 120 - bh, barW, bh);
       }
 
-      // Progress bar
-      const progY = h - 28;
-      const progW = w - 60;
-      const progH = 6;
+      // Square progress bar
+      const progY = h - 28, progW = w - 56, progH = 8;
       const dur = audioPlayer.duration || 1;
       const cur = audioPlayer.currentTime || 0;
       const pct = Math.min(1, cur / dur);
+      ctx.fillStyle = paper;
+      ctx.fillRect(28, progY, progW, progH);
+      ctx.fillStyle = borderInk;
+      ctx.fillRect(28, progY, Math.max(progH, Math.round(progW * pct)), progH);
+      ctx.strokeStyle = borderInk;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(28, progY, progW, progH);
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.beginPath();
-      ctx.roundRect(30, progY, progW, progH, 3);
-      ctx.fill();
-
-      ctx.fillStyle = '#6366f1';
-      ctx.beginPath();
-      ctx.roundRect(30, progY, Math.max(progH, progW * pct), progH, 3);
-      ctx.fill();
-
-      // Time Stamp
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = ink;
       ctx.font = '11px Inter, monospace';
-      ctx.fillText(`${fmtTime(cur)} / ${fmtTime(dur)}`, textX + 110, artY + 110);
+      ctx.fillText(`${fmtTime(cur)} / ${fmtTime(dur)}`, textX + 108, artY + 114);
     }
   };
 
@@ -6622,8 +6734,8 @@
   function setupMediaSessionHandlers() {
     if (!('mediaSession' in navigator)) return;
 
-    navigator.mediaSession.setActionHandler('play', () => togglePlayPause());
-    navigator.mediaSession.setActionHandler('pause', () => togglePlayPause());
+    navigator.mediaSession.setActionHandler('play', () => { if (!isPlaying) togglePlayPause(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (isPlaying) togglePlayPause(); });
     navigator.mediaSession.setActionHandler('previoustrack', () => playPrev());
     navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
     
@@ -6701,6 +6813,12 @@
     if (typeof raw === 'string' && /^(https?:\/\/|data:image\/)/i.test(raw) && !/["'<>\s]/.test(raw)) return raw;
     const id = String((s && s.id) || '').replace(/[^\w-]/g, '');
     return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  }
+
+  // Right-sized thumbnail for small cards/queues (avoids downloading 130KB hq720.jpg per card)
+  function cardThumb(s) {
+    const u = thumb(s);
+    return u.replace(/\/(hq720|maxresdefault|sddefault)\.jpg(\?.*)?$/i, '/mqdefault.jpg');
   }
 
   // Ids reach `data-id` / `data-plid` attributes and are compared against stored
@@ -7409,7 +7527,7 @@
           this.currentDeviceLabel = 'System Default Output';
           Storage.set('audioOutputDeviceId', 'default');
           Storage.set('audioOutputDeviceLabel', 'System Default Output');
-          this.applySinkId('');
+          this.applySinkId('').catch(() => {});
         } else {
           select.value = this.currentDeviceId;
         }
@@ -7493,6 +7611,7 @@
           await EqualizerManager.audioCtx.setSinkId(sinkVal);
         } catch (e) {
           console.warn('[AudioOutput] audioCtx.setSinkId error:', e);
+          success = false;
         }
       }
 
@@ -7868,7 +7987,7 @@
       grid.innerHTML = this.songs.map(s => `
         <div class="result-card downloaded-card-item" data-track-id="${esc(s.id)}">
           <div class="rc-thumb-wrap">
-            <img class="rc-thumb" src="${esc(s.thumbnail || '/icons/icon-192.png')}" alt="" loading="lazy" />
+            <img class="rc-thumb" src="${thumb(s)}" alt="" loading="lazy" />
             <button class="rc-play-btn" data-track-id="${esc(s.id)}" title="Play offline">
               <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             </button>
@@ -8335,14 +8454,14 @@
      ================================================================ */
   const ThemeStudioManager = {
     colorMap: {
-      indigo: { primary: '#6366f1', glow: 'rgba(99, 102, 241, 0.45)', hover: '#818cf8', name: 'Indigo' },
-      cyan: { primary: '#06b6d4', glow: 'rgba(6, 182, 212, 0.45)', hover: '#22d3ee', name: 'Cyberpunk Cyan' },
-      emerald: { primary: '#10b981', glow: 'rgba(16, 185, 129, 0.45)', hover: '#34d399', name: 'Emerald Green' },
-      green: { primary: '#1db954', glow: 'rgba(29, 185, 84, 0.45)', hover: '#1ed760', name: 'Spotify Green' },
-      orange: { primary: '#f97316', glow: 'rgba(249, 115, 22, 0.45)', hover: '#fb923c', name: 'Sunset Orange' },
-      pink: { primary: '#ec4899', glow: 'rgba(236, 72, 153, 0.45)', hover: '#f472b6', name: 'Rose Pink' },
-      purple: { primary: '#a855f7', glow: 'rgba(168, 85, 247, 0.45)', hover: '#c084fc', name: 'Electric Purple' },
-      red: { primary: '#ef4444', glow: 'rgba(239, 68, 68, 0.45)', hover: '#f87171', name: 'Crimson Red' }
+      indigo: { primary: '#1F3D2B', glow: 'transparent', hover: '#2B533B', name: 'Bottle Green' },
+      cyan: { primary: '#2A5C5A', glow: 'transparent', hover: '#34716E', name: 'Dusty Teal' },
+      emerald: { primary: '#2F6B3F', glow: 'transparent', hover: '#3A824D', name: 'Club Forest' },
+      green: { primary: '#B8892D', glow: 'transparent', hover: '#9B7222', name: 'Aged Brass' },
+      orange: { primary: '#7C4D1E', glow: 'transparent', hover: '#965D25', name: 'Burnt Umber' },
+      pink: { primary: '#6E1F2A', glow: 'transparent', hover: '#872835', name: 'Oxblood' },
+      purple: { primary: '#23395B', glow: 'transparent', hover: '#2E4B76', name: 'Admiralty Navy' },
+      red: { primary: '#A3281F', glow: 'transparent', hover: '#BF3126', name: 'Signal Brick' }
     },
 
     init() {
@@ -8367,18 +8486,17 @@
       root.style.setProperty('--primary', c.primary);
       root.style.setProperty('--primary-glow', c.glow);
       root.style.setProperty('--primary-hover', c.hover);
-      root.style.setProperty('--accent', c.primary);
+      root.style.setProperty('--action', c.primary);
       root.style.setProperty('--accent-light', c.hover || c.primary);
       root.style.setProperty('--accent-glow', c.glow);
-      root.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${c.primary}, ${c.hover || '#ec4899'})`);
+      root.style.setProperty('--accent-gradient', c.primary);
 
       if (document.body) {
         document.body.style.setProperty('--primary', c.primary);
-        document.body.style.setProperty('--accent', c.primary);
-        document.body.style.setProperty('--accent-glow', c.glow);
+        document.body.style.setProperty('--action', c.primary);
       }
 
-      // Dynamic style injection to reliably override any stubborn rules with high specificity
+      // Dynamic style injection (flat solid Neo-Brutalist tokens only, zero glow/gradients)
       let dynStyle = document.getElementById('dynamic-theme-style');
       if (!dynStyle) {
         dynStyle = document.createElement('style');
@@ -8387,25 +8505,12 @@
       }
       dynStyle.textContent = `
         :root, html, body, [data-theme], [data-theme="oled"], [data-theme="dark"], [data-theme="light"] {
+          --action: ${c.primary} !important;
           --primary: ${c.primary} !important;
-          --primary-glow: ${c.glow} !important;
           --primary-hover: ${c.hover} !important;
-          --accent: ${c.primary} !important;
           --accent-light: ${c.hover} !important;
-          --accent-glow: ${c.glow} !important;
-          --accent-gradient: linear-gradient(135deg, ${c.primary}, ${c.hover}) !important;
+          --accent-gradient: ${c.primary} !important;
         }
-        .np-play-btn { background: ${c.primary} !important; box-shadow: 0 4px 20px ${c.glow} !important; }
-        .np-play-btn:hover { background: ${c.hover} !important; box-shadow: 0 6px 28px ${c.glow} !important; }
-        .np-progress-fill { background: ${c.primary} !important; box-shadow: 0 0 12px ${c.glow} !important; }
-        .np-volume-fill { background: ${c.primary} !important; }
-        .np-progress-thumb { box-shadow: 0 0 10px ${c.glow}, 0 0 3px #fff !important; }
-        .np-equalizer span { background: ${c.primary} !important; }
-        .nav-link.active { background: ${c.glow} !important; color: ${c.hover} !important; box-shadow: inset 3px 0 0 ${c.primary} !important; }
-        .result-card.playing { border-color: ${c.primary} !important; box-shadow: 0 0 24px ${c.glow} !important; }
-        .result-card:hover { border-color: ${c.glow} !important; }
-        .top-btn:hover, .action-btn:hover { border-color: ${c.primary} !important; color: ${c.hover} !important; }
-        .accent-dot.active { border-color: #fff !important; box-shadow: 0 0 12px ${c.glow} !important; }
       `;
 
       const activeDot = $(`.accent-dot[data-color="${key}"]`);
@@ -8672,7 +8777,7 @@
         sec.style.display = '';
         list.innerHTML = this.savedPresets.map((p, i) => `
           <button class="mood-preset-pill" data-idx="${i}">
-            <span>${p.emoji || '🎭'}</span>
+            <span>${esc(p.emoji || '🎭')}</span>
             <span>${esc(p.label)}</span>
           </button>
         `).join('');
@@ -9725,6 +9830,11 @@
           return 'Previous song';
 
         case 'pause':
+          if (typeof YouTubeDirectPlayer !== 'undefined' && YouTubeDirectPlayer.isActive && isPlaying) {
+            YouTubeDirectPlayer.pause();
+            this.speak('Paused');
+            return 'Paused';
+          }
           if (audioPlayer && audioPlayer.src && !audioPlayer.paused) {
             audioPlayer.pause();
             this.speak('Paused');
@@ -9734,6 +9844,11 @@
           return 'Already paused';
 
         case 'resume':
+          if (typeof YouTubeDirectPlayer !== 'undefined' && YouTubeDirectPlayer.isActive) {
+            if (!isPlaying) YouTubeDirectPlayer.resume();
+            this.speak('Resuming playback');
+            return 'Playing';
+          }
           if (audioPlayer && audioPlayer.src && currentIndex >= 0) {
             if (audioPlayer.paused) togglePlayPause();
             this.speak('Resuming playback');
@@ -9802,27 +9917,28 @@
           return 'Repeat off';
 
         case 'speedSet':
-          if (audioPlayer) audioPlayer.playbackRate = cmd.speed;
+          if (typeof SpeedController !== 'undefined' && SpeedController.apply) SpeedController.apply(cmd.speed);
+          else if (audioPlayer) audioPlayer.playbackRate = cmd.speed;
           this.speak(`Speed set to ${cmd.speed}x`);
           return `Playback speed ${cmd.speed}x`;
 
-        case 'speedUp':
-          if (audioPlayer) {
-            audioPlayer.playbackRate = Math.min(2.0, (audioPlayer.playbackRate || 1.0) + 0.25);
-            const r = audioPlayer.playbackRate;
-            this.speak(`Speed ${r}x`);
-            return `Playback speed ${r}x`;
-          }
-          return 'Speed 1x';
+        case 'speedUp': {
+          const cur = (typeof SpeedController !== 'undefined' ? SpeedController.current : null) || (audioPlayer ? audioPlayer.playbackRate : 1.0) || 1.0;
+          const next = Math.min(2.0, Math.round((cur + 0.25) * 100) / 100);
+          if (typeof SpeedController !== 'undefined' && SpeedController.apply) SpeedController.apply(next);
+          else if (audioPlayer) audioPlayer.playbackRate = next;
+          this.speak(`Speed ${next}x`);
+          return `Playback speed ${next}x`;
+        }
 
-        case 'speedDown':
-          if (audioPlayer) {
-            audioPlayer.playbackRate = Math.max(0.5, (audioPlayer.playbackRate || 1.0) - 0.25);
-            const r = audioPlayer.playbackRate;
-            this.speak(`Speed ${r}x`);
-            return `Playback speed ${r}x`;
-          }
-          return 'Speed 1x';
+        case 'speedDown': {
+          const cur = (typeof SpeedController !== 'undefined' ? SpeedController.current : null) || (audioPlayer ? audioPlayer.playbackRate : 1.0) || 1.0;
+          const next = Math.max(0.5, Math.round((cur - 0.25) * 100) / 100);
+          if (typeof SpeedController !== 'undefined' && SpeedController.apply) SpeedController.apply(next);
+          else if (audioPlayer) audioPlayer.playbackRate = next;
+          this.speak(`Speed ${next}x`);
+          return `Playback speed ${next}x`;
+        }
 
         case 'lyricsShow':
           $('#sfpLyricsBtn')?.click();
@@ -10202,7 +10318,7 @@
         this.modal.setAttribute('aria-hidden', 'false');
       });
       VoiceChime.wake();
-      this.setListening(true);
+      this.setListening(VoiceAssistant.supported && !VoiceAssistant.disabled);
       this.setTranscript('Listening for command…');
       this.setResponse('Say “Play Kesariya”, “Volume 80%”, or “Show lyrics”');
     },
@@ -10310,8 +10426,12 @@
       const scrubber = $('#sfpScrubber');
       if (scrubber) {
         const doSeek = (e) => {
+          if (e.cancelable) e.preventDefault();
           const rect = scrubber.getBoundingClientRect();
-          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          if (!rect.width) return;
+          const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+          const clientX = touch ? touch.clientX : e.clientX;
+          if (!Number.isFinite(clientX)) return;
           const pos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
           const dur = getEffectiveDuration();
           if (dur > 0) {
@@ -10331,8 +10451,10 @@
         };
 
         scrubber.addEventListener('click', doSeek);
-        scrubber.addEventListener('touchstart', doSeek, { passive: true });
-        scrubber.addEventListener('touchmove', doSeek, { passive: true });
+        scrubber.addEventListener('touchstart', (e) => { isSeeking = true; doSeek(e); }, { passive: false });
+        scrubber.addEventListener('touchmove', (e) => { doSeek(e); }, { passive: false });
+        scrubber.addEventListener('touchend', () => { isSeeking = false; });
+        scrubber.addEventListener('touchcancel', () => { isSeeking = false; });
       }
 
       // Action pills
@@ -10966,54 +11088,211 @@
   };
 
   /* ================================================================
-     DYNAMIC AMBIENT THEME (ALBUM ART COLOR EXTRACTION)
+     POSTER COLOUR ENGINE (Old-Money Flat Dominant Sleeve Colour)
+     32x32 offscreen canvas k-means • hue-preserving old-money snap
+     WCAG AA >= 4.5:1 auto ink • 12-colour deterministic CORS fallback
      ================================================================ */
   const AmbientThemeExtractor = {
     canvas: null,
     ctx: null,
+    cache: new Map(),
+    CACHE_KEY: 'mf_poster_cache_v1',
+    MAX_CACHE: 200,
+    lastPoster: '#1F3D2B',
+    lastSource: 'default',
+    palette: [
+      '#1F3D2B', '#6E1F2A', '#23395B', '#7A5B1F',
+      '#6E4223', '#2A5C5A', '#2F4F3E', '#5B2333',
+      '#4F4A23', '#1D3342', '#7A3528', '#3B4C54'
+    ],
 
     init() {
       this.canvas = document.createElement('canvas');
       this.canvas.width = 32;
       this.canvas.height = 32;
-      this.ctx = this.canvas.getContext('2d');
+      this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+      try {
+        const raw = JSON.parse(localStorage.getItem(this.CACHE_KEY) || '[]');
+        if (Array.isArray(raw)) raw.slice(-this.MAX_CACHE).forEach(([k, v]) => { if (k && /^#[0-9a-f]{6}$/i.test(v)) this.cache.set(k, v); });
+      } catch {}
+      const wrap = $('#npThumbWrap');
+      if (npThumbnail && wrap) {
+        npThumbnail.addEventListener('error', () => wrap.classList.add('art-missing'));
+        npThumbnail.addEventListener('load', () => {
+          if (npThumbnail.getAttribute('src')) wrap.classList.remove('art-missing');
+        });
+      }
+      this.applyVars(this.lastPoster, 'default');
+    },
+
+    _saveCache() {
+      try {
+        localStorage.setItem(this.CACHE_KEY, JSON.stringify([...this.cache.entries()].slice(-this.MAX_CACHE)));
+      } catch {}
+    },
+
+    _setCache(id, hex) {
+      if (!id) return;
+      if (this.cache.has(id)) this.cache.delete(id);
+      this.cache.set(id, hex);
+      if (this.cache.size > this.MAX_CACHE) this.cache.delete(this.cache.keys().next().value);
+      this._saveCache();
+    },
+
+    _hashFallback(id) {
+      const s = String(id || 'musicflow');
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+      return this.palette[Math.abs(h) % this.palette.length];
+    },
+
+    _rgbToHsl(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      let h = 0, s = 0, l = (max + min) / 2;
+      if (max !== min) {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h /= 6;
+      }
+      return [h, s, l];
+    },
+
+    _hslToRgb(h, s, l) {
+      const f = (p, q, t) => {
+        if (t < 0) t += 1; if (t > 1) t -= 1;
+        if (t < 1/6) return p + (q - p) * 6 * t;
+        if (t < 1/2) return q;
+        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      return [Math.round(f(p, q, h + 1/3) * 255), Math.round(f(p, q, h) * 255), Math.round(f(p, q, h - 1/3) * 255)];
+    },
+
+    _hex(r, g, b) {
+      return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('').toUpperCase();
+    },
+
+    _parseHex(hex) {
+      const h = hex.replace('#', '');
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    },
+
+    _relLum(r, g, b) {
+      const c = [r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    },
+
+    contrastRatio(hexA, hexB) {
+      const l1 = this._relLum(...this._parseHex(hexA));
+      const l2 = this._relLum(...this._parseHex(hexB));
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    },
+
+    _mix(hexA, hexB, w) {
+      const a = this._parseHex(hexA), b = this._parseHex(hexB);
+      return this._hex(Math.round(a[0] * (1 - w) + b[0] * w), Math.round(a[1] * (1 - w) + b[1] * w), Math.round(a[2] * (1 - w) + b[2] * w));
+    },
+
+    _snapOldMoney(r, g, b) {
+      const [h, s, l] = this._rgbToHsl(r, g, b);
+      // Keep hue; clamp saturation 35–58%, lightness 24–40% (rich heritage tones, never neon)
+      const ns = Math.max(0.35, Math.min(0.58, s < 0.15 ? 0.35 : s));
+      const nl = Math.max(0.24, Math.min(0.40, l));
+      return this._hex(...this._hslToRgb(h, ns, nl));
+    },
+
+    _extractDominant(img) {
+      this.ctx.clearRect(0, 0, 32, 32);
+      this.ctx.drawImage(img, 0, 0, 32, 32);
+      const data = this.ctx.getImageData(0, 0, 32, 32).data;
+      const pts = [];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 180) continue;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum > 24 && lum < 232) pts.push([r, g, b]);
+      }
+      if (!pts.length) return null;
+      // 4-cluster k-means (5 iterations) over <= 1,024 pixels
+      const k = Math.min(4, pts.length);
+      const cents = Array.from({ length: k }, (_, idx) => pts[Math.floor((idx * pts.length) / k)].slice());
+      const counts = new Array(k).fill(0);
+      for (let it = 0; it < 5; it++) {
+        const sums = Array.from({ length: k }, () => [0, 0, 0]);
+        counts.fill(0);
+        for (const p of pts) {
+          let best = 0, bd = 1e9;
+          for (let c = 0; c < k; c++) {
+            const d = (p[0] - cents[c][0]) ** 2 + (p[1] - cents[c][1]) ** 2 + (p[2] - cents[c][2]) ** 2;
+            if (d < bd) { bd = d; best = c; }
+          }
+          sums[best][0] += p[0]; sums[best][1] += p[1]; sums[best][2] += p[2]; counts[best]++;
+        }
+        for (let c = 0; c < k; c++) {
+          if (counts[c]) cents[c] = [sums[c][0] / counts[c], sums[c][1] / counts[c], sums[c][2] / counts[c]];
+        }
+      }
+      let win = 0;
+      for (let c = 1; c < k; c++) if (counts[c] > counts[win]) win = c;
+      return cents[win];
+    },
+
+    applyVars(hex, source) {
+      this.lastPoster = hex;
+      this.lastSource = source || 'canvas';
+      const cCream = this.contrastRatio(hex, '#FBF6E9');
+      const cInk = this.contrastRatio(hex, '#15130F');
+      const ink = cCream >= cInk ? '#FBF6E9' : '#15130F';
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const soft = this._mix(hex, isLight ? '#F3EBD8' : '#12100C', isLight ? 0.80 : 0.72);
+      const root = document.documentElement.style;
+      root.setProperty('--poster', hex);
+      root.setProperty('--poster-ink', ink);
+      root.setProperty('--poster-soft', soft);
+      root.setProperty('--dominant-color', hex);
+      root.setProperty('--bg-glow', hex);
+      const meta = document.getElementById('themeColorMeta') || document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', hex);
     },
 
     onTrackChange(song) {
       if (!song) return;
-      const imgUrl = thumb(song);
-      if (!imgUrl) return;
-
+      const id = String(song.id || '');
+      if (id && this.cache.has(id)) {
+        this.applyVars(this.cache.get(id), 'cache');
+        return;
+      }
+      const imgUrl = cardThumb(song);
+      if (!imgUrl || !this.ctx) {
+        const fb = this._hashFallback(id);
+        this._setCache(id, fb);
+        this.applyVars(fb, 'fallback');
+        return;
+      }
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         try {
-          this.ctx.drawImage(img, 0, 0, 32, 32);
-          const data = this.ctx.getImageData(0, 0, 32, 32).data;
-          let r = 0, g = 0, b = 0, count = 0;
-          for (let i = 0; i < data.length; i += 16) {
-            const pr = data[i], pg = data[i + 1], pb = data[i + 2];
-            const lum = (pr * 299 + pg * 587 + pb * 114) / 1000;
-            if (lum > 25 && lum < 235) {
-              r += pr;
-              g += pg;
-              b += pb;
-              count++;
-            }
-          }
-          if (count > 0) {
-            r = Math.round(r / count);
-            g = Math.round(g / count);
-            b = Math.round(b / count);
-            const hex = `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-            const glow = `rgba(${r}, ${g}, ${b}, 0.45)`;
-
-            document.documentElement.style.setProperty('--dominant-color', hex);
-            document.documentElement.style.setProperty('--bg-glow', glow);
-            const artGlow = $('#sfpArtGlow');
-            if (artGlow) artGlow.style.background = `radial-gradient(circle, ${hex} 0%, transparent 70%)`;
-          }
-        } catch (e) {}
+          const dom = this._extractDominant(img);
+          const hex = dom ? this._snapOldMoney(dom[0], dom[1], dom[2]) : this._hashFallback(id);
+          this._setCache(id, hex);
+          if (!currentSong || String(currentSong.id || '') === id) this.applyVars(hex, dom ? 'canvas' : 'fallback');
+        } catch {
+          const fb = this._hashFallback(id);
+          this._setCache(id, fb);
+          if (!currentSong || String(currentSong.id || '') === id) this.applyVars(fb, 'fallback');
+        }
+      };
+      img.onerror = () => {
+        const fb = this._hashFallback(id);
+        this._setCache(id, fb);
+        if (!currentSong || String(currentSong.id || '') === id) this.applyVars(fb, 'fallback');
       };
       img.src = imgUrl;
     }
@@ -11303,12 +11582,25 @@
       ];
     },
 
+    async _fetchWithTimeout(url, opts = {}, timeoutMs = 15000) {
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, Object.assign({}, opts, { signal: controller.signal }));
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw new Error('Gemini API request timed out');
+        throw err;
+      } finally {
+        clearTimeout(tid);
+      }
+    },
+
     // Auto-discover the exact supported model from Google's ModelService
     async discoverAvailableModel(key) {
       const versions = ['v1beta', 'v1'];
       for (const ver of versions) {
         try {
-          const res = await fetch(`https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(key)}`);
+          const res = await this._fetchWithTimeout(`https://generativelanguage.googleapis.com/${ver}/models?key=${encodeURIComponent(key)}`, {}, 10000);
           if (res.ok) {
             const data = await res.json();
             const models = data?.models || [];
@@ -11350,11 +11642,11 @@
       for (const endpoint of endpoints) {
         try {
           const url = `${endpoint}?key=${encodeURIComponent(key)}`;
-          const res = await fetch(url, {
+          const res = await this._fetchWithTimeout(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: bodyPayload
-          });
+          }, 18000);
 
           if (res.ok) {
             const data = await res.json();
@@ -11390,11 +11682,11 @@
       if (discovered) {
         try {
           const url = `${discovered}?key=${encodeURIComponent(key)}`;
-          const res = await fetch(url, {
+          const res = await this._fetchWithTimeout(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: bodyPayload
-          });
+          }, 18000);
           if (res.ok) {
             const data = await res.json();
             const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -11592,7 +11884,7 @@
       if (!grid) return;
       grid.innerHTML = `<div class="ai-thinking-card">
         <div class="ai-thinking-dots"><span></span><span></span><span></span></div>
-        <p style="font-size:14px;color:var(--text-secondary);">${msg}</p>
+        <p style="font-size:14px;color:var(--text-secondary);">${esc(msg)}</p>
       </div>`;
     },
 
@@ -11695,7 +11987,12 @@
         const data = await r.json();
         const songs = Array.isArray(data) ? data : (data.results || data.songs || []);
         const song = songs[0] || null;
-        if (song) this._searchCache.set(query, song);
+        if (song) {
+          if (this._searchCache.size >= 200) {
+            this._searchCache.delete(this._searchCache.keys().next().value);
+          }
+          this._searchCache.set(query, song);
+        }
         return song;
       } catch { return null; }
     }
@@ -12023,8 +12320,9 @@
       if (!songs || !songs.length) {
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:40px;">
           <p style="color:var(--text-muted);margin-bottom:12px;">Could not load chart. Tap Retry.</p>
-          <button onclick="ChartsManager.load('${chart}')" style="background:var(--accent);color:#000;border:none;padding:8px 20px;border-radius:20px;cursor:pointer;font-weight:600;">Retry</button>
+          <button type="button" class="charts-retry-btn" style="background:var(--accent);color:#000;border:none;padding:8px 20px;border-radius:20px;cursor:pointer;font-weight:600;min-height:44px;">Retry</button>
         </div>`;
+        grid.querySelector('.charts-retry-btn')?.addEventListener('click', () => this.load(chart));
       } else {
         this._renderWithRanks(grid, songs, chart);
       }

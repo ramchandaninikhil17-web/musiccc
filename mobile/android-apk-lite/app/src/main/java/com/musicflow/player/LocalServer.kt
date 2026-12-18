@@ -129,14 +129,23 @@ class LocalServer(
     override fun serve(session: IHTTPSession): Response {
         val uri = session.uri ?: "/"
         val method = session.method
+        val hostHeader = session.headers?.get("host")
+        if (!isAllowedHost(hostHeader)) {
+            return applyCorsHeaders(
+                session,
+                newFixedLengthResponse(Response.Status.lookup(421) ?: Response.Status.FORBIDDEN, "application/json", """{"error":"Host not allowed"}""")
+            )
+        }
 
         if (method == Method.OPTIONS) {
-            return corsResponse(newFixedLengthResponse(Response.Status.OK, "text/plain", ""))
+            return corsResponse(session, newFixedLengthResponse(Response.Status.OK, "text/plain", ""))
         }
 
         return try {
-            when {
+            val resp = when {
                 uri == "/api/health" || uri == "/health" -> handleHealth()
+                uri == "/api/version" -> handleVersion()
+                uri == "/api/network-info" -> handleNetworkInfo()
                 uri.startsWith("/api/search") && method == Method.GET -> handleSearch(session)
                 uri.startsWith("/api/stream/") -> handleStream(session, uri)
                 uri.startsWith("/api/info/") -> handleInfo(uri)
@@ -164,14 +173,16 @@ class LocalServer(
                 uri.startsWith("/api/download/") -> handleDownload(session, uri)
                 uri.startsWith("/api/playlist-download") -> handlePlaylistDownload(session)
                 uri.startsWith("/api/diagnose") -> jsonOk("""{"standalone":true,"activeInstances":${invidiousInstances.size}}""")
+                uri.startsWith("/api/") -> jsonError(404, "Unknown API endpoint")
 
                 // Static web files
                 uri == "/" || uri == "/index.html" -> serveAsset("public/index.html", "text/html")
                 else -> serveStaticFile(uri)
             }
+            applyCorsHeaders(session, resp)
         } catch (e: Exception) {
             Log.e(TAG, "Error serving $uri: ${e.message}", e)
-            jsonError(500, "Internal error: ${e.message?.take(80)}")
+            applyCorsHeaders(session, jsonError(500, "Internal error"))
         }
     }
 
@@ -605,10 +616,13 @@ class LocalServer(
             val contentLength = body.contentLength()
             val stream = body.byteStream()
 
-            val nanoResponse = newFixedLengthResponse(status, contentType, stream, contentLength)
+            val nanoResponse = if (contentLength >= 0) {
+                newFixedLengthResponse(status, contentType, stream, contentLength)
+            } else {
+                newChunkedResponse(status, contentType, stream)
+            }
             nanoResponse.addHeader("Accept-Ranges", "bytes")
             nanoResponse.addHeader("Cache-Control", "public, max-age=3600")
-            nanoResponse.addHeader("Access-Control-Allow-Origin", "*")
 
             response.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
             response.header("Content-Length")?.let { nanoResponse.addHeader("Content-Length", it) }
@@ -1025,6 +1039,30 @@ class LocalServer(
         } catch (e: Exception) {
             return jsonError(500, "Smart playlist failed: ${e.message}")
         }
+    }
+
+    private fun handleVersion(): Response {
+        val json = JsonObject().apply {
+            addProperty("version", "4.0.0-OLEDPro")
+            addProperty("semver", "4.0.0")
+            addProperty("versionCode", 400)
+            addProperty("buildDate", "2026-12-15")
+        }
+        return jsonOk(gson.toJson(json))
+    }
+
+    private fun handleNetworkInfo(): Response {
+        val localUrl = "http://127.0.0.1:$serverPort"
+        val json = JsonObject().apply {
+            addProperty("port", serverPort)
+            addProperty("isCloud", false)
+            add("cloudUrl", null)
+            addProperty("localUrl", localUrl)
+            add("ips", JsonArray())
+            add("networkUrls", JsonArray().apply { add(localUrl) })
+            addProperty("primaryNetworkUrl", localUrl)
+        }
+        return jsonOk(gson.toJson(json))
     }
 
     private fun handleAppVersion(): Response {
@@ -1620,10 +1658,13 @@ class LocalServer(
             val contentLength = body.contentLength()
             val stream = body.byteStream()
 
-            val nanoResponse = newFixedLengthResponse(status, contentType, stream, contentLength)
+            val nanoResponse = if (contentLength >= 0) {
+                newFixedLengthResponse(status, contentType, stream, contentLength)
+            } else {
+                newChunkedResponse(status, contentType, stream)
+            }
             nanoResponse.addHeader("Accept-Ranges", "bytes")
             nanoResponse.addHeader("Cache-Control", "public, max-age=3600")
-            nanoResponse.addHeader("Access-Control-Allow-Origin", "*")
 
             response.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
             if (contentLength > 0) {
@@ -1672,10 +1713,13 @@ class LocalServer(
                     if (!cType.startsWith("text/html") && !cType.startsWith("application/json")) {
                         val status = if (cloudResp.code == 206) Response.Status.PARTIAL_CONTENT else Response.Status.OK
                         val contentLength = body.contentLength()
-                        val nanoResponse = newFixedLengthResponse(status, mimeType, body.byteStream(), contentLength)
+                        val nanoResponse = if (contentLength >= 0) {
+                            newFixedLengthResponse(status, mimeType, body.byteStream(), contentLength)
+                        } else {
+                            newChunkedResponse(status, mimeType, body.byteStream())
+                        }
                         nanoResponse.addHeader("Accept-Ranges", "bytes")
                         nanoResponse.addHeader("Content-Disposition", "attachment; filename=\"$filename\"")
-                        nanoResponse.addHeader("Access-Control-Allow-Origin", "*")
                         nanoResponse.addHeader("Access-Control-Expose-Headers", "Content-Length, Content-Disposition")
                         cloudResp.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
                         if (contentLength > 0) nanoResponse.addHeader("Content-Length", contentLength.toString())
@@ -1728,10 +1772,13 @@ class LocalServer(
 
                 val status = if (response.code == 206) Response.Status.PARTIAL_CONTENT else Response.Status.OK
                 val contentLength = body.contentLength()
-                val nanoResponse = newFixedLengthResponse(status, mimeType, body.byteStream(), contentLength)
+                val nanoResponse = if (contentLength >= 0) {
+                    newFixedLengthResponse(status, mimeType, body.byteStream(), contentLength)
+                } else {
+                    newChunkedResponse(status, mimeType, body.byteStream())
+                }
                 nanoResponse.addHeader("Accept-Ranges", "bytes")
                 nanoResponse.addHeader("Content-Disposition", "attachment; filename=\"$filename\"")
-                nanoResponse.addHeader("Access-Control-Allow-Origin", "*")
                 nanoResponse.addHeader("Access-Control-Expose-Headers", "Content-Length, Content-Disposition")
                 response.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
                 if (contentLength > 0) nanoResponse.addHeader("Content-Length", contentLength.toString())
@@ -1791,31 +1838,89 @@ class LocalServer(
 
     // ── User Data Persistence (On-device SharedPreferences) ──
 
+    private fun scrubSecretsJson(elem: com.google.gson.JsonElement?) {
+        if (elem == null || elem.isJsonNull) return
+        if (elem.isJsonObject) {
+            val obj = elem.asJsonObject
+            obj.remove("geminiApiKey")
+            for (entry in obj.entrySet()) {
+                scrubSecretsJson(entry.value)
+            }
+        } else if (elem.isJsonArray) {
+            for (item in elem.asJsonArray) {
+                scrubSecretsJson(item)
+            }
+        }
+    }
+
     private fun handleGetUserData(): Response {
         val prefs = context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
-        val data = prefs.getString("data", "{}") ?: "{}"
-        return jsonOk(data)
+        val raw = prefs.getString("data", "{}") ?: "{}"
+        return try {
+            val parsed = JsonParser.parseString(raw)
+            if (parsed.isJsonObject) {
+                val obj = parsed.asJsonObject
+                scrubSecretsJson(obj)
+                jsonOk(gson.toJson(obj))
+            } else {
+                jsonOk("{}")
+            }
+        } catch (e: Exception) {
+            jsonOk("{}")
+        }
     }
 
     private fun handlePostUserData(session: IHTTPSession): Response {
-        try {
+        return try {
             val body = HashMap<String, String>()
             session.parseBody(body)
-            val postData = body["postData"] ?: "{}"
-            context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
-                .edit().putString("data", postData).apply()
-        } catch (e: Exception) {}
-        return jsonOk("""{"success":true}""")
+            val postData = body["postData"] ?: return jsonError(400, "Body must be a JSON object")
+            val parsed = JsonParser.parseString(postData)
+            if (!parsed.isJsonObject) {
+                return jsonError(400, "Body must be a JSON object")
+            }
+            val patchObj = parsed.asJsonObject
+            scrubSecretsJson(patchObj)
+
+            val prefs = context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
+            val existingRaw = prefs.getString("data", "{}") ?: "{}"
+            val merged = try {
+                val cur = JsonParser.parseString(existingRaw)
+                if (cur.isJsonObject) cur.asJsonObject else JsonObject()
+            } catch (e: Exception) {
+                JsonObject()
+            }
+            scrubSecretsJson(merged)
+            for (entry in patchObj.entrySet()) {
+                merged.add(entry.key, entry.value)
+            }
+            merged.addProperty("lastSaved", System.currentTimeMillis())
+
+            prefs.edit().putString("data", gson.toJson(merged)).apply()
+            jsonOk("""{"success":true}""")
+        } catch (e: Exception) {
+            jsonError(400, "Invalid JSON payload")
+        }
     }
 
     // ── Static Asset Serving ──
 
     private fun serveStaticFile(uri: String): Response {
-        val cleanPath = uri.substringBefore('?').trimStart('/')
-        val filePath = if (cleanPath.isEmpty()) "index.html" else cleanPath
+        val rawPath = uri.substringBefore('?').replace('\\', '/')
+        if (rawPath.contains('\u0000') || rawPath.contains("..")) {
+            return jsonError(400, "Invalid path")
+        }
+        val cleanSegments = rawPath.split('/').filter { it.isNotEmpty() && it != "." }
+        if (cleanSegments.any { it == ".." }) {
+            return jsonError(400, "Invalid path")
+        }
+        val filePath = if (cleanSegments.isEmpty()) "index.html" else cleanSegments.joinToString("/")
         return try {
             serveAsset("public/$filePath", getMimeType(filePath))
         } catch (e: Exception) {
+            if (filePath.contains('.') && !filePath.endsWith(".html", ignoreCase = true)) {
+                return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not found")
+            }
             try { serveAsset("public/index.html", "text/html") }
             catch (err: Exception) { jsonError(404, "Not found") }
         }
@@ -1826,8 +1931,7 @@ class LocalServer(
         val response = newFixedLengthResponse(
             Response.Status.OK, mimeType, ByteArrayInputStream(bytes), bytes.size.toLong()
         )
-        response.addHeader("Cache-Control", "public, max-age=3600")
-        response.addHeader("Access-Control-Allow-Origin", "*")
+        response.addHeader("Cache-Control", "no-cache")
         return response
     }
 
@@ -1904,21 +2008,63 @@ class LocalServer(
     }
 
     private fun setCache(map: ConcurrentHashMap<String, CacheEntry>, key: String, data: Any) {
-        if (map.size > 400) map.clear()
+        if (map.size >= 400) {
+            var evicted = 0
+            val it = map.entries.iterator()
+            val now = System.currentTimeMillis()
+            while (it.hasNext()) {
+                val e = it.next()
+                if (now - e.value.ts > 30 * 60 * 1000L || evicted < 50) {
+                    it.remove()
+                    evicted++
+                }
+            }
+        }
         map[key] = CacheEntry(data)
     }
 
-    private fun corsResponse(r: Response): Response {
-        r.addHeader("Access-Control-Allow-Origin", "*")
+    private fun isAllowedHost(hostHeader: String?): Boolean {
+        if (hostHeader.isNullOrBlank()) return true
+        val h = hostHeader.trim().lowercase()
+        val hostOnly = h.substringBefore(':')
+        return hostOnly == "127.0.0.1" || hostOnly == "localhost"
+    }
+
+    private fun allowedOriginFor(session: IHTTPSession?): String? {
+        val origin = session?.headers?.get("origin")?.trim() ?: return null
+        return try {
+            val u = java.net.URI(origin)
+            val scheme = u.scheme?.lowercase()
+            val host = u.host?.lowercase()
+            val port = u.port
+            if (scheme == "http" && (host == "127.0.0.1" || host == "localhost") && (port == serverPort || port == -1)) {
+                origin
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun applyCorsHeaders(session: IHTTPSession?, r: Response): Response {
+        val allowed = allowedOriginFor(session)
+        if (allowed != null) {
+            r.addHeader("Access-Control-Allow-Origin", allowed)
+            r.addHeader("Vary", "Origin")
+        }
+        return r
+    }
+
+    private fun corsResponse(session: IHTTPSession?, r: Response): Response {
+        applyCorsHeaders(session, r)
         r.addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        r.addHeader("Access-Control-Allow-Headers", "Content-Type, Range")
+        r.addHeader("Access-Control-Allow-Headers", "Content-Type, Range, X-Gemini-Key, X-MusicFlow-Pin")
         return r
     }
 
     private fun jsonOk(json: String): Response {
-        val r = newFixedLengthResponse(Response.Status.OK, "application/json", json)
-        r.addHeader("Access-Control-Allow-Origin", "*")
-        return r
+        return newFixedLengthResponse(Response.Status.OK, "application/json", json)
     }
 
     private fun jsonError(code: Int, msg: String): Response {
@@ -1927,9 +2073,7 @@ class LocalServer(
             404 -> Response.Status.NOT_FOUND
             else -> Response.Status.INTERNAL_ERROR
         }
-        val r = newFixedLengthResponse(status, "application/json", """{"error":"$msg"}""")
-        r.addHeader("Access-Control-Allow-Origin", "*")
-        return r
+        return newFixedLengthResponse(status, "application/json", """{"error":"$msg"}""")
     }
 
     private fun getMimeType(path: String): String {

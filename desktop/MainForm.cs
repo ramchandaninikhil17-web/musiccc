@@ -10,9 +10,12 @@ namespace MusicFlowLite;
 
 internal sealed class MainForm : Form
 {
-    private static readonly Color OledBlack = Color.FromArgb(10, 10, 15);
-    private static readonly Color SurfaceDark = Color.FromArgb(18, 18, 28);
-    private static readonly Color AccentCyan = Color.FromArgb(0, 212, 255);
+    private static readonly Color OledBlack = Color.FromArgb(11, 10, 8);
+    private static readonly Color SurfaceDark = Color.FromArgb(22, 20, 15);
+    private static readonly Color CreamInk = Color.FromArgb(243, 235, 216);
+    private static readonly Color MutedCream = Color.FromArgb(184, 174, 155);
+    private static readonly Color BottleGreen = Color.FromArgb(31, 61, 43);
+    private static readonly Color AccentBrass = Color.FromArgb(184, 137, 45);
 
     private static readonly string StateDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -83,8 +86,8 @@ internal sealed class MainForm : Form
         var titleLabel = new Label
         {
             Text = "MusicFlow",
-            Font = new Font("Segoe UI", 24f, FontStyle.Bold),
-            ForeColor = Color.White,
+            Font = new Font("Georgia", 26f, FontStyle.Bold | FontStyle.Italic),
+            ForeColor = CreamInk,
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
             Dock = DockStyle.Top,
@@ -93,9 +96,9 @@ internal sealed class MainForm : Form
 
         var badgeLabel = new Label
         {
-            Text = "LITE DESKTOP EDITION",
+            Text = "WINDOWS DESKTOP EDITION",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            ForeColor = AccentCyan,
+            ForeColor = AccentBrass,
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
             Dock = DockStyle.Top,
@@ -106,7 +109,7 @@ internal sealed class MainForm : Form
         {
             Text = "Starting MusicFlow...",
             Font = new Font("Segoe UI", 10f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(170, 175, 190),
+            ForeColor = MutedCream,
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
             Dock = DockStyle.Top,
@@ -117,15 +120,15 @@ internal sealed class MainForm : Form
         {
             Text = "Retry Launch",
             FlatStyle = FlatStyle.Flat,
-            BackColor = SurfaceDark,
-            ForeColor = Color.White,
+            BackColor = BottleGreen,
+            ForeColor = CreamInk,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            Size = new Size(140, 36),
+            Size = new Size(148, 40),
             Visible = false,
             Cursor = Cursors.Hand
         };
-        _retryButton.FlatAppearance.BorderColor = AccentCyan;
-        _retryButton.FlatAppearance.BorderSize = 1;
+        _retryButton.FlatAppearance.BorderColor = CreamInk;
+        _retryButton.FlatAppearance.BorderSize = 2;
         _retryButton.Location = new Point((centerBox.Width - _retryButton.Width) / 2, 145);
         _retryButton.Click += async (_, _) => await StartAppAsync();
 
@@ -160,6 +163,12 @@ internal sealed class MainForm : Form
         if (_trayIcon != null) return;
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Show MusicFlow", null, (_, _) => RestoreAndFocus());
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Play / Pause", null, (_, _) => RunPlayerScript("document.getElementById('playPauseBtn')?.click();"));
+        trayMenu.Items.Add("Next Track", null, (_, _) => RunPlayerScript("document.getElementById('nextBtn')?.click();"));
+        trayMenu.Items.Add("Previous Track", null, (_, _) => RunPlayerScript("document.getElementById('prevBtn')?.click();"));
+        trayMenu.Items.Add("Mute / Unmute", null, (_, _) => RunPlayerScript("document.getElementById('muteBtn')?.click();"));
+        trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Minimize to Tray", null, (_, _) => HideToTray());
 
         var minToTrayOnCloseItem = new ToolStripMenuItem("Minimize to Tray on Close")
@@ -470,9 +479,14 @@ internal sealed class MainForm : Form
             string title = core.DocumentTitle;
             if (!string.IsNullOrWhiteSpace(title))
             {
-                Text = title.Contains("MusicFlow", StringComparison.OrdinalIgnoreCase)
+                string display = title.Contains("MusicFlow", StringComparison.OrdinalIgnoreCase)
                     ? title
                     : $"{title} — MusicFlow";
+                Text = display;
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Text = display.Length > 63 ? display[..60] + "..." : display;
+                }
             }
         };
 
@@ -537,8 +551,23 @@ internal sealed class MainForm : Form
             BeginInvoke(() => SetStatus(text));
             return;
         }
-        _statusLabel.ForeColor = Color.FromArgb(170, 175, 190);
+        _statusLabel.ForeColor = MutedCream;
         _statusLabel.Text = text;
+    }
+
+    private void RunPlayerScript(string js)
+    {
+        try
+        {
+            if (_webViewReady && _webView.CoreWebView2 != null)
+            {
+                _ = _webView.CoreWebView2.ExecuteScriptAsync(js);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Tray player command failed", ex);
+        }
     }
 
     private void SetError(string message)

@@ -59,6 +59,8 @@ async function main() {
   check(isLocalLikeHost('[::1]') === true, 'isLocalLikeHost allows [::1]');
   check(isLocalLikeHost('[evil.com]') === false, 'isLocalLikeHost rejects [evil.com]');
   check(isLocalLikeHost('[2001:db8::1]') === false, 'isLocalLikeHost rejects public IPv6');
+  check(isLocalLikeHost('8.8.8.8') === false, 'isLocalLikeHost rejects public IPv4');
+  check(isLocalLikeHost('192.168.1.10') === true, 'isLocalLikeHost allows RFC1918 LAN IPv4');
   check(isLocalLikeHost('evil.com') === false, 'isLocalLikeHost rejects public domain');
 
   check(isPrivateIp('127.0.0.1') === true, 'isPrivateIp blocks loopback');
@@ -135,6 +137,18 @@ async function main() {
       body: 'not json',
     });
     check(badSmart.status === 400, 'POST /api/smart-playlist with non-JSON returns 400 (no TypeError crash)');
+
+    // Malformed JSON returns 400 JSON (not HTML error page)
+    const malformedJson = await request(port, {
+      method: 'POST',
+      reqPath: '/api/user-data',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{bad json',
+    });
+    check(
+      malformedJson.status === 400 && /application\/json/i.test(malformedJson.headers['content-type'] || ''),
+      'malformed JSON body returns 400 JSON'
+    );
 
     // PIN auth check
     process.env.MUSICFLOW_PIN = '9876';

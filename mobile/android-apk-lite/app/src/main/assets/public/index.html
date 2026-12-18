@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MusicFlow v4.0 OLED Pro — Best Free Music Player</title>
   <meta name="description" content="MusicFlow is the ultimate free music player with OLED black UI, AI playlists, real-time lyrics, equalizer, and Spotify-competing features. Stream any song instantly." />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#0B0A08" id="themeColorMeta" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -73,7 +73,7 @@
       </ul>
 
       <div class="sidebar-bottom">
-        <button class="sidebar-btn" id="settingsBtn" title="Settings">
+        <button class="sidebar-btn" id="settingsBtn" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
         </button>
@@ -113,7 +113,7 @@
         <div class="dynamic-island-header" id="dynamicIslandHeader" title="Apple Dynamic Island — Quick Player Controls">
           <div class="di-minimized-pill" id="diMinimizedPill">
             <div class="di-art-wrap">
-              <img class="di-art-thumb" id="diArtThumb" src="/icons/icon-192.png" alt="" />
+              <img class="di-art-thumb" id="diArtThumb" src="/icons/icon-192.png" alt="" width="34" height="34" decoding="async" />
               <div class="di-soundwaves" id="diSoundwaves"><span></span><span></span><span></span></div>
             </div>
             <div class="di-text-marquee">
@@ -177,14 +177,14 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </button>
           <!-- 1-Click App Update Pill -->
-          <button class="top-btn update-top-btn" id="appUpdateBtn" title="1-Click App Update (v4.0.0-OLEDPro)" type="button">
+          <button class="top-btn update-top-btn" id="appUpdateBtn" title="1-Click App Update (v4.0.0-OLEDPro)" aria-label="Check for app update" type="button">
             <span>⚡ Update</span>
           </button>
           <button class="top-btn theme-btn" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle theme">
             <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
             <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
-          <button class="top-btn queue-toggle-btn" id="queueToggleBtn" title="Queue">
+          <button class="top-btn queue-toggle-btn" id="queueToggleBtn" title="Queue" aria-label="Toggle queue">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
             <span class="queue-badge" id="queueBadge">0</span>
           </button>
@@ -275,13 +275,13 @@
               <h2>🎯 Quick Picks</h2>
             </div>
             <div class="quick-tags" id="quickTags">
-              <button class="tag" data-query="trending songs 2024">🔥 Trending</button>
+              <button class="tag" data-query="trending songs 2026">🔥 Trending</button>
               <button class="tag" data-query="Arijit Singh best songs">Arijit Singh</button>
               <button class="tag" data-query="lo-fi hip hop beats study">Lo-Fi Beats</button>
-              <button class="tag" data-query="top bollywood songs 2024">Bollywood Hits</button>
-              <button class="tag" data-query="EDM party music 2024">EDM Party</button>
+              <button class="tag" data-query="top bollywood songs 2026">Bollywood Hits</button>
+              <button class="tag" data-query="EDM party music 2026">EDM Party</button>
               <button class="tag" data-query="classical piano relaxing">Classical Piano</button>
-              <button class="tag" data-query="K-pop hits 2024">K-Pop</button>
+              <button class="tag" data-query="K-pop hits 2026">K-Pop</button>
               <button class="tag" data-query="90s rock hits">90s Rock</button>
             </div>
           </div>
@@ -305,53 +305,53 @@
 
             <div class="browse-panel" data-browse-panel="mood" role="tabpanel">
               <div class="genre-grid" id="moodGrid">
-                <div class="genre-card" data-query="happy upbeat songs" style="--gc1:#f97316;--gc2:#eab308;"><span>😊</span><p>Happy</p></div>
-                <div class="genre-card" data-query="sad emotional songs" style="--gc1:#6366f1;--gc2:#8b5cf6;"><span>😢</span><p>Sad</p></div>
-                <div class="genre-card" data-query="romantic love songs" style="--gc1:#ec4899;--gc2:#f43f5e;"><span>❤️</span><p>Romantic</p></div>
-                <div class="genre-card" data-query="chill relaxing music" style="--gc1:#06b6d4;--gc2:#3b82f6;"><span>😌</span><p>Chill</p></div>
-                <div class="genre-card" data-query="energetic workout music" style="--gc1:#ef4444;--gc2:#f97316;"><span>💪</span><p>Energetic</p></div>
-                <div class="genre-card" data-query="focus study concentration music" style="--gc1:#10b981;--gc2:#14b8a6;"><span>🧠</span><p>Focus</p></div>
-                <div class="genre-card" data-query="party dance music" style="--gc1:#d946ef;--gc2:#a855f7;"><span>🎉</span><p>Party</p></div>
-                <div class="genre-card" data-query="sleep ambient calm music" style="--gc1:#1e3a5f;--gc2:#312e81;"><span>🌙</span><p>Sleep</p></div>
+                <div class="genre-card" data-query="happy upbeat songs" style="--gc1:#8A6820;--gc2:#8A6820;"><span>😊</span><p>Happy</p></div>
+                <div class="genre-card" data-query="sad emotional songs" style="--gc1:#23395B;--gc2:#23395B;"><span>😢</span><p>Sad</p></div>
+                <div class="genre-card" data-query="romantic love songs" style="--gc1:#6E1F2A;--gc2:#6E1F2A;"><span>❤️</span><p>Romantic</p></div>
+                <div class="genre-card" data-query="chill relaxing music" style="--gc1:#2A5C5A;--gc2:#2A5C5A;"><span>😌</span><p>Chill</p></div>
+                <div class="genre-card" data-query="energetic workout music" style="--gc1:#8A3A1E;--gc2:#8A3A1E;"><span>💪</span><p>Energetic</p></div>
+                <div class="genre-card" data-query="focus study concentration music" style="--gc1:#1F3D2B;--gc2:#1F3D2B;"><span>🧠</span><p>Focus</p></div>
+                <div class="genre-card" data-query="party dance music" style="--gc1:#6B2D3E;--gc2:#6B2D3E;"><span>🎉</span><p>Party</p></div>
+                <div class="genre-card" data-query="sleep ambient calm music" style="--gc1:#1D2E42;--gc2:#1D2E42;"><span>🌙</span><p>Sleep</p></div>
               </div>
             </div>
 
             <div class="browse-panel" data-browse-panel="genre" role="tabpanel" style="display:none;">
               <div class="genre-grid" id="genreGrid">
-                <div class="genre-card" data-query="pop music hits 2024" style="--gc1:#ec4899;--gc2:#8b5cf6;"><span>🎤</span><p>Pop</p></div>
-                <div class="genre-card" data-query="hip hop rap music 2024" style="--gc1:#f59e0b;--gc2:#ef4444;"><span>🎧</span><p>Hip Hop</p></div>
-                <div class="genre-card" data-query="rock music greatest hits" style="--gc1:#dc2626;--gc2:#991b1b;"><span>🎸</span><p>Rock</p></div>
-                <div class="genre-card" data-query="electronic dance music" style="--gc1:#7c3aed;--gc2:#2563eb;"><span>🎹</span><p>Electronic</p></div>
-                <div class="genre-card" data-query="R&B soul music" style="--gc1:#be185d;--gc2:#7c2d12;"><span>🎷</span><p>R&B / Soul</p></div>
-                <div class="genre-card" data-query="jazz smooth music" style="--gc1:#92400e;--gc2:#78350f;"><span>🎺</span><p>Jazz</p></div>
-                <div class="genre-card" data-query="classical music masterpieces" style="--gc1:#1e40af;--gc2:#1e3a5f;"><span>🎻</span><p>Classical</p></div>
-                <div class="genre-card" data-query="country music hits" style="--gc1:#b45309;--gc2:#a16207;"><span>🤠</span><p>Country</p></div>
+                <div class="genre-card" data-query="pop music hits 2024" style="--gc1:#6E1F2A;--gc2:#6E1F2A;"><span>🎤</span><p>Pop</p></div>
+                <div class="genre-card" data-query="hip hop rap music 2024" style="--gc1:#7C4D1E;--gc2:#7C4D1E;"><span>🎧</span><p>Hip Hop</p></div>
+                <div class="genre-card" data-query="rock music greatest hits" style="--gc1:#7A231C;--gc2:#7A231C;"><span>🎸</span><p>Rock</p></div>
+                <div class="genre-card" data-query="electronic dance music" style="--gc1:#23395B;--gc2:#23395B;"><span>🎹</span><p>Electronic</p></div>
+                <div class="genre-card" data-query="R&B soul music" style="--gc1:#5C2232;--gc2:#5C2232;"><span>🎷</span><p>R&B / Soul</p></div>
+                <div class="genre-card" data-query="jazz smooth music" style="--gc1:#6E4720;--gc2:#6E4720;"><span>🎺</span><p>Jazz</p></div>
+                <div class="genre-card" data-query="classical music masterpieces" style="--gc1:#1D2E42;--gc2:#1D2E42;"><span>🎻</span><p>Classical</p></div>
+                <div class="genre-card" data-query="country music hits" style="--gc1:#5B5228;--gc2:#5B5228;"><span>🤠</span><p>Country</p></div>
               </div>
             </div>
 
             <div class="browse-panel" data-browse-panel="activity" role="tabpanel" style="display:none;">
               <div class="genre-grid" id="activityGrid">
-                <div class="genre-card" data-query="gym workout motivation songs" style="--gc1:#f43f5e;--gc2:#b91c1c;"><span>🏋️</span><p>Workout</p></div>
-                <div class="genre-card" data-query="study music no lyrics deep focus" style="--gc1:#0ea5e9;--gc2:#4f46e5;"><span>📚</span><p>Study</p></div>
-                <div class="genre-card" data-query="road trip driving songs playlist" style="--gc1:#f59e0b;--gc2:#ea580c;"><span>🚗</span><p>Driving</p></div>
-                <div class="genre-card" data-query="coding programming focus beats" style="--gc1:#22c55e;--gc2:#0f766e;"><span>💻</span><p>Coding</p></div>
-                <div class="genre-card" data-query="feel good cooking kitchen songs" style="--gc1:#fb923c;--gc2:#e11d48;"><span>🍳</span><p>Cooking</p></div>
-                <div class="genre-card" data-query="gaming background music mix" style="--gc1:#8b5cf6;--gc2:#4338ca;"><span>🎮</span><p>Gaming</p></div>
-                <div class="genre-card" data-query="yoga meditation calm instrumental" style="--gc1:#14b8a6;--gc2:#0d9488;"><span>🧘</span><p>Yoga</p></div>
-                <div class="genre-card" data-query="morning commute upbeat songs" style="--gc1:#eab308;--gc2:#65a30d;"><span>🚉</span><p>Commute</p></div>
+                <div class="genre-card" data-query="gym workout motivation songs" style="--gc1:#6E1F2A;--gc2:#6E1F2A;"><span>🏋️</span><p>Workout</p></div>
+                <div class="genre-card" data-query="study music no lyrics deep focus" style="--gc1:#23395B;--gc2:#23395B;"><span>📚</span><p>Study</p></div>
+                <div class="genre-card" data-query="road trip driving songs playlist" style="--gc1:#7C4D1E;--gc2:#7C4D1E;"><span>🚗</span><p>Driving</p></div>
+                <div class="genre-card" data-query="coding programming focus beats" style="--gc1:#1F3D2B;--gc2:#1F3D2B;"><span>💻</span><p>Coding</p></div>
+                <div class="genre-card" data-query="feel good cooking kitchen songs" style="--gc1:#8A3A1E;--gc2:#8A3A1E;"><span>🍳</span><p>Cooking</p></div>
+                <div class="genre-card" data-query="gaming background music mix" style="--gc1:#2F3F4F;--gc2:#2F3F4F;"><span>🎮</span><p>Gaming</p></div>
+                <div class="genre-card" data-query="yoga meditation calm instrumental" style="--gc1:#2A5C5A;--gc2:#2A5C5A;"><span>🧘</span><p>Yoga</p></div>
+                <div class="genre-card" data-query="morning commute upbeat songs" style="--gc1:#5B5228;--gc2:#5B5228;"><span>🚉</span><p>Commute</p></div>
               </div>
             </div>
 
             <div class="browse-panel" data-browse-panel="language" role="tabpanel" style="display:none;">
               <div class="genre-grid" id="langGrid">
-                <div class="genre-card" data-query="hindi songs latest 2024" style="--gc1:#f97316;--gc2:#dc2626;"><span>🇮🇳</span><p>Hindi</p></div>
-                <div class="genre-card" data-query="english pop songs 2024" style="--gc1:#3b82f6;--gc2:#6366f1;"><span>🇺🇸</span><p>English</p></div>
-                <div class="genre-card" data-query="punjabi songs latest" style="--gc1:#eab308;--gc2:#f97316;"><span>🎵</span><p>Punjabi</p></div>
-                <div class="genre-card" data-query="tamil songs hits 2024" style="--gc1:#10b981;--gc2:#059669;"><span>🎵</span><p>Tamil</p></div>
-                <div class="genre-card" data-query="korean k-pop music" style="--gc1:#ec4899;--gc2:#d946ef;"><span>🇰🇷</span><p>Korean</p></div>
-                <div class="genre-card" data-query="spanish latin music reggaeton" style="--gc1:#ef4444;--gc2:#b91c1c;"><span>🇪🇸</span><p>Spanish</p></div>
-                <div class="genre-card" data-query="telugu songs latest hits" style="--gc1:#8b5cf6;--gc2:#6d28d9;"><span>🎵</span><p>Telugu</p></div>
-                <div class="genre-card" data-query="japanese anime music" style="--gc1:#f43f5e;--gc2:#e11d48;"><span>🇯🇵</span><p>Japanese</p></div>
+                <div class="genre-card" data-query="hindi songs latest 2024" style="--gc1:#8A3A1E;--gc2:#8A3A1E;"><span>🇮🇳</span><p>Hindi</p></div>
+                <div class="genre-card" data-query="english pop songs 2024" style="--gc1:#23395B;--gc2:#23395B;"><span>🇺🇸</span><p>English</p></div>
+                <div class="genre-card" data-query="punjabi songs latest" style="--gc1:#8A6820;--gc2:#8A6820;"><span>🎵</span><p>Punjabi</p></div>
+                <div class="genre-card" data-query="tamil songs hits 2024" style="--gc1:#1F3D2B;--gc2:#1F3D2B;"><span>🎵</span><p>Tamil</p></div>
+                <div class="genre-card" data-query="korean k-pop music" style="--gc1:#6B2D3E;--gc2:#6B2D3E;"><span>🇰🇷</span><p>Korean</p></div>
+                <div class="genre-card" data-query="spanish latin music reggaeton" style="--gc1:#7A231C;--gc2:#7A231C;"><span>🇪🇸</span><p>Spanish</p></div>
+                <div class="genre-card" data-query="telugu songs latest hits" style="--gc1:#2F3F4F;--gc2:#2F3F4F;"><span>🎵</span><p>Telugu</p></div>
+                <div class="genre-card" data-query="japanese anime music" style="--gc1:#6E1F2A;--gc2:#6E1F2A;"><span>🇯🇵</span><p>Japanese</p></div>
               </div>
             </div>
           </div>
@@ -717,15 +717,15 @@
               <small style="color:var(--text-secondary);font-size:13px;">Instant one-click smart generation</small>
             </div>
             <div class="mood-quick-grid" id="moodQuickGrid">
-              <button class="mood-quick-card" data-mood="happy" style="--mq1:#f97316;--mq2:#eab308;"><span class="mqc-emoji">😊</span><span class="mqc-label">Happy & Upbeat</span></button>
-              <button class="mood-quick-card" data-mood="sad" style="--mq1:#6366f1;--mq2:#8b5cf6;"><span class="mqc-emoji">😢</span><span class="mqc-label">Sad & Emotional</span></button>
-              <button class="mood-quick-card" data-mood="romantic" style="--mq1:#ec4899;--mq2:#f43f5e;"><span class="mqc-emoji">❤️</span><span class="mqc-label">Romantic</span></button>
-              <button class="mood-quick-card" data-mood="chill" style="--mq1:#06b6d4;--mq2:#3b82f6;"><span class="mqc-emoji">😌</span><span class="mqc-label">Chill & Relaxed</span></button>
-              <button class="mood-quick-card" data-mood="energetic" style="--mq1:#ef4444;--mq2:#f97316;"><span class="mqc-emoji">💪</span><span class="mqc-label">Energetic & Hyped</span></button>
-              <button class="mood-quick-card" data-mood="focus" style="--mq1:#10b981;--mq2:#14b8a6;"><span class="mqc-emoji">🧠</span><span class="mqc-label">Deep Focus</span></button>
-              <button class="mood-quick-card" data-mood="party" style="--mq1:#d946ef;--mq2:#a855f7;"><span class="mqc-emoji">🎉</span><span class="mqc-label">Party & Dance</span></button>
-              <button class="mood-quick-card" data-mood="sleep" style="--mq1:#1e3a5f;--mq2:#312e81;"><span class="mqc-emoji">🌙</span><span class="mqc-label">Zen & Sleep</span></button>
-              <button class="mood-quick-card" data-mood="nostalgia" style="--mq1:#92400e;--mq2:#78350f;"><span class="mqc-emoji">🕰️</span><span class="mqc-label">Nostalgic</span></button>
+              <button class="mood-quick-card" data-mood="happy" style="--mq1:#8A6820;--mq2:#8A6820;"><span class="mqc-emoji">😊</span><span class="mqc-label">Happy & Upbeat</span></button>
+              <button class="mood-quick-card" data-mood="sad" style="--mq1:#23395B;--mq2:#23395B;"><span class="mqc-emoji">😢</span><span class="mqc-label">Sad & Emotional</span></button>
+              <button class="mood-quick-card" data-mood="romantic" style="--mq1:#6E1F2A;--mq2:#6E1F2A;"><span class="mqc-emoji">❤️</span><span class="mqc-label">Romantic</span></button>
+              <button class="mood-quick-card" data-mood="chill" style="--mq1:#2A5C5A;--mq2:#2A5C5A;"><span class="mqc-emoji">😌</span><span class="mqc-label">Chill & Relaxed</span></button>
+              <button class="mood-quick-card" data-mood="energetic" style="--mq1:#8A3A1E;--mq2:#8A3A1E;"><span class="mqc-emoji">💪</span><span class="mqc-label">Energetic & Hyped</span></button>
+              <button class="mood-quick-card" data-mood="focus" style="--mq1:#1F3D2B;--mq2:#1F3D2B;"><span class="mqc-emoji">🧠</span><span class="mqc-label">Deep Focus</span></button>
+              <button class="mood-quick-card" data-mood="party" style="--mq1:#6B2D3E;--mq2:#6B2D3E;"><span class="mqc-emoji">🎉</span><span class="mqc-label">Party & Dance</span></button>
+              <button class="mood-quick-card" data-mood="sleep" style="--mq1:#1D2E42;--mq2:#1D2E42;"><span class="mqc-emoji">🌙</span><span class="mqc-label">Zen & Sleep</span></button>
+              <button class="mood-quick-card" data-mood="nostalgia" style="--mq1:#6E4720;--mq2:#6E4720;"><span class="mqc-emoji">🕰️</span><span class="mqc-label">Nostalgic</span></button>
             </div>
           </div>
 
@@ -837,10 +837,10 @@
             <button class="mood-pill" data-region="english" type="button">English</button>
           </div>
           <div id="aiNoKeyWarning" class="ai-no-key-box" style="display:none;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:48px;height:48px;stroke:#1db954;margin-bottom:12px;"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:48px;height:48px;stroke:var(--accent);margin-bottom:12px;"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
             <h3 style="margin:0 0 8px;">Add Your Gemini AI Key</h3>
             <p style="color:var(--text-secondary);margin:0 0 16px;font-size:14px;">Get a free key at <strong>aistudio.google.com</strong>, then paste it in Settings</p>
-            <button id="aiGoToSettingsBtn" class="pill-action-btn" style="background:linear-gradient(135deg,#1db954,#17a44a);color:#000;font-weight:700;padding:10px 24px;">Open Settings</button>
+            <button id="aiGoToSettingsBtn" class="pill-action-btn" style="background:var(--action);color:var(--action-text);font-weight:700;padding:10px 24px;">Open Settings</button>
           </div>
           <div class="home-section" id="aiDiscoverSection">
             <div class="section-header">
@@ -900,8 +900,8 @@
 
       <!-- Track Info -->
       <div class="np-track-info" id="npTrackInfo">
-        <div class="np-thumbnail-wrap" id="npThumbWrap">
-          <img class="np-thumbnail" id="npThumbnail" src="" alt="" />
+        <div class="np-thumbnail-wrap art-missing" id="npThumbWrap">
+          <img class="np-thumbnail" id="npThumbnail" src="" alt="" width="56" height="56" decoding="async" />
           <div class="np-thumbnail-overlay">
             <div class="np-equalizer"><span></span><span></span><span></span><span></span></div>
           </div>
@@ -971,7 +971,7 @@
         <button class="np-btn" id="qualityBtn" title="Audio Quality">
           <span class="quality-label" id="qualityLabel">HQ</span>
         </button>
-        <button class="np-btn speed-toggle-btn" id="speedBtn" title="Playback Speed (1×)">
+        <button class="np-btn speed-toggle-btn" id="speedBtn" title="Playback Speed (1×)" aria-label="Playback speed">
           <span class="speed-label" id="speedLabel">1×</span>
         </button>
         <button class="np-btn" id="muteBtn" title="Mute" aria-label="Mute">
@@ -1039,7 +1039,7 @@
 
     <div class="sfp-artwork-container">
       <div class="sfp-art-glow" id="sfpArtGlow"></div>
-      <img class="sfp-artwork" id="sfpArtwork" src="/icons/icon-512.png" alt="Album Artwork" />
+      <img class="sfp-artwork" id="sfpArtwork" src="/icons/icon-512.png" alt="Album Artwork" width="320" height="320" decoding="async" />
       
       <!-- Real-Time Synced LRC Lyrics View Overlay -->
       <div class="sfp-synced-lyrics-overlay" id="sfpLyricsOverlay">
@@ -1201,7 +1201,7 @@
     <!-- Minimized Circular Transparent Apple Orb -->
     <div class="orb-circle-core" id="orbCircleCore">
       <div class="orb-disc-wrapper" id="orbDiscWrapper">
-        <img class="orb-art" id="orbArt" src="/icons/icon-192.png" alt="" />
+        <img class="orb-art" id="orbArt" src="/icons/icon-192.png" alt="" width="48" height="48" decoding="async" />
         <div class="orb-soundwaves" id="orbSoundwaves">
           <span></span><span></span><span></span><span></span>
         </div>
@@ -1213,7 +1213,7 @@
     <div class="orb-expanded-capsule" id="orbExpandedCapsule" style="display:none;">
       <div class="capsule-header">
         <div class="capsule-track-meta">
-          <img class="capsule-art" id="capsuleArt" src="/icons/icon-192.png" alt="" />
+          <img class="capsule-art" id="capsuleArt" src="/icons/icon-192.png" alt="" width="44" height="44" decoding="async" />
           <div class="capsule-text-wrap">
             <div class="capsule-title" id="capsuleTitle">MusicFlow Orb</div>
             <div class="capsule-artist" id="capsuleArtist">Ready to Play</div>
@@ -1260,7 +1260,7 @@
   <!-- ============ FOCUS & POMODORO FLOW MODAL ============ -->
   <div class="modal-overlay" role="dialog" aria-modal="true" id="focusModalOverlay" style="display:none;">
     <div class="focus-modal-card">
-      <button class="modal-close-btn" id="focusModalCloseBtn">&times;</button>
+      <button class="modal-close-btn" id="focusModalCloseBtn" aria-label="Close focus mode">&times;</button>
       
       <div class="focus-header">
         <span class="focus-badge">🧠 Deep Work & Productivity Flow</span>
@@ -1370,20 +1370,20 @@
       </div>
       <div class="modal-body">
         <div class="setting-row">
-          <div class="setting-info"><span class="setting-label">Theme Mode</span><span class="setting-desc">Switch between dark, light, and OLED black</span></div>
-          <select class="setting-select" id="settingTheme"><option value="dark">Dark Glass</option><option value="light">Light Glass</option><option value="oled">OLED Pitch Black</option></select>
+          <div class="setting-info"><span class="setting-label">Theme Mode</span><span class="setting-desc">Switch between dark, light parchment, and OLED black</span></div>
+          <select class="setting-select" id="settingTheme"><option value="dark">Dark Club</option><option value="light">Light Parchment</option><option value="oled">OLED Pitch Black</option></select>
         </div>
         <div class="setting-row">
-          <div class="setting-info"><span class="setting-label">Accent Color Studio</span><span class="setting-desc">Customize primary UI highlight colors</span></div>
+          <div class="setting-info"><span class="setting-label">Accent Color Studio</span><span class="setting-desc">Choose a curated heritage ink accent</span></div>
           <div class="accent-color-picker">
-            <button class="accent-dot active" data-color="indigo" style="background:#6366f1;" title="Indigo" aria-label="Indigo"></button>
-            <button class="accent-dot" data-color="cyan" style="background:#06b6d4;" title="Cyberpunk Cyan" aria-label="Cyberpunk Cyan"></button>
-            <button class="accent-dot" data-color="emerald" style="background:#10b981;" title="Emerald Green" aria-label="Emerald Green"></button>
-            <button class="accent-dot" data-color="green" style="background:#1db954;" title="Spotify Green" aria-label="Spotify Green"></button>
-            <button class="accent-dot" data-color="orange" style="background:#f97316;" title="Sunset Orange" aria-label="Sunset Orange"></button>
-            <button class="accent-dot" data-color="pink" style="background:#ec4899;" title="Rose Pink" aria-label="Rose Pink"></button>
-            <button class="accent-dot" data-color="purple" style="background:#a855f7;" title="Electric Purple" aria-label="Electric Purple"></button>
-            <button class="accent-dot" data-color="red" style="background:#ef4444;" title="Crimson Red" aria-label="Crimson Red"></button>
+            <button class="accent-dot active" data-color="indigo" style="background:#1F3D2B;" title="Bottle Green" aria-label="Bottle Green"></button>
+            <button class="accent-dot" data-color="cyan" style="background:#2A5C5A;" title="Dusty Teal" aria-label="Dusty Teal"></button>
+            <button class="accent-dot" data-color="emerald" style="background:#2F6B3F;" title="Club Forest" aria-label="Club Forest"></button>
+            <button class="accent-dot" data-color="green" style="background:#B8892D;" title="Aged Brass" aria-label="Aged Brass"></button>
+            <button class="accent-dot" data-color="orange" style="background:#7C4D1E;" title="Burnt Umber" aria-label="Burnt Umber"></button>
+            <button class="accent-dot" data-color="pink" style="background:#6E1F2A;" title="Oxblood" aria-label="Oxblood"></button>
+            <button class="accent-dot" data-color="purple" style="background:#23395B;" title="Admiralty Navy" aria-label="Admiralty Navy"></button>
+            <button class="accent-dot" data-color="red" style="background:#A3281F;" title="Signal Brick" aria-label="Signal Brick"></button>
           </div>
         </div>
         <div class="setting-row">
@@ -1446,37 +1446,37 @@
             <span class="setting-label">🚀 App Version & 1-Click Update <span class="version-badge-pill" id="settingsAppVersionBadge">v4.0.0-OLEDPro</span></span>
             <span class="setting-desc" id="settingsUpdateDesc">OLED Pro — Spotify-class Charts, Trending, Radio &amp; Speed Control</span>
           </div>
-          <button class="pill-action-btn" id="settingsCheckUpdateBtn" style="padding:6px 14px; font-size:13px; background:linear-gradient(135deg, #10b981, #06b6d4);">⚡ 1-Click Update</button>
+          <button class="pill-action-btn" id="settingsCheckUpdateBtn" style="padding:6px 14px; font-size:13px; background:var(--action); color:var(--action-text);">⚡ 1-Click Update</button>
         </div>
-        <hr style="border:none; border-top:1px solid rgba(255,255,255,0.1); margin:12px 0;" />
+        <hr style="border:none; border-top:2px solid var(--border); margin:12px 0;" />
         <!-- GEMINI AI SETTINGS -->
         <div class="setting-row ai-key-row">
           <div class="setting-info">
             <span class="setting-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;display:inline;vertical-align:-2px;margin-right:5px;stroke:#1db954;"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;display:inline;vertical-align:-2px;margin-right:5px;stroke:var(--accent);"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
               Gemini AI Key
             </span>
             <span class="setting-desc">Unlocks AI Trending, Smart Radio, Playlist AI &amp; Song Info</span>
           </div>
           <div class="ai-key-input-wrap">
             <input type="password" id="settingGeminiKey" class="setting-text-input" placeholder="AIza..." autocomplete="off" spellcheck="false" />
-            <button id="geminiKeySaveBtn" class="pill-action-btn" style="padding:6px 14px;font-size:13px;background:linear-gradient(135deg,#1db954,#17a44a);">Save</button>
+            <button id="geminiKeySaveBtn" class="pill-action-btn" style="padding:6px 14px;font-size:13px;background:var(--action);color:var(--action-text);">Save</button>
           </div>
         </div>
         <div class="setting-row" id="aiStatusRow" style="display:none;">
           <div class="setting-info">
-            <span class="setting-label" style="color:#1db954;">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;display:inline;vertical-align:-2px;stroke:#1db954;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span class="setting-label" style="color:var(--success);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;display:inline;vertical-align:-2px;stroke:var(--success);"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
               Gemini AI Active
             </span>
             <span class="setting-desc" id="aiStatusDesc">AI features unlocked — Trending, Smart Radio, Playlist AI</span>
           </div>
-          <button id="geminiKeyClearBtn" class="pill-action-btn" style="padding:6px 14px;font-size:13px;background:#333;">Clear Key</button>
+          <button id="geminiKeyClearBtn" class="pill-action-btn" style="padding:6px 14px;font-size:13px;background:var(--surface-raised);color:var(--text);">Clear Key</button>
         </div>
-        <hr style="border:none; border-top:1px solid rgba(255,255,255,0.1); margin:12px 0;" />
+        <hr style="border:none; border-top:2px solid var(--border); margin:12px 0;" />
         <div class="setting-row">
           <div class="setting-info"><span class="setting-label">Fresh Start</span><span class="setting-desc">Archive queue, history & search — start a clean session. Likes, playlists & settings are kept.</span></div>
-          <button class="pill-action-btn" id="freshStartBtn" style="padding:6px 14px; font-size:13px; background:linear-gradient(135deg, #ef4444, #f97316);">🔄 Fresh Start</button>
+          <button class="pill-action-btn" id="freshStartBtn" style="padding:6px 14px; font-size:13px; background:var(--danger); color:#FBF6E9;">🔄 Fresh Start</button>
         </div>
       </div>
     </div>
@@ -2021,7 +2021,7 @@
         </div>
 
         <div id="ytLinkPreview" style="display:none;margin-bottom:16px;padding:12px;border-radius:12px;background:var(--bg-glass);border:1px solid var(--border);display:flex;gap:12px;align-items:center;">
-          <img id="ytLinkThumb" src="" alt="" style="width:80px;height:55px;border-radius:8px;object-fit:cover;flex-shrink:0;" />
+          <img id="ytLinkThumb" src="" alt="" width="80" height="55" decoding="async" style="width:80px;height:55px;border-radius:0;border:2px solid var(--border);object-fit:cover;flex-shrink:0;" />
           <div style="flex:1;min-width:0;">
             <div id="ytLinkTitle" style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-primary);"></div>
             <div id="ytLinkChannel" style="font-size:12px;color:var(--text-secondary);margin-top:2px;"></div>
@@ -2030,10 +2030,10 @@
         </div>
 
         <div style="display:flex;gap:10px;margin-top:8px;">
-          <button class="modal-submit-btn" id="ytLinkPlayBtn" type="button" style="flex:1;background:var(--accent);display:flex;align-items:center;justify-content:center;gap:6px;">
+          <button class="modal-submit-btn" id="ytLinkPlayBtn" type="button" style="flex:1;background:var(--action);color:var(--action-text);display:flex;align-items:center;justify-content:center;gap:6px;">
             <span>▶️ Play Now</span>
           </button>
-          <button class="modal-submit-btn" id="ytLinkDownloadBtn" type="button" style="flex:1;background:linear-gradient(135deg,#3b82f6,#2563eb);display:flex;align-items:center;justify-content:center;gap:6px;">
+          <button class="modal-submit-btn" id="ytLinkDownloadBtn" type="button" style="flex:1;background:var(--secondary);color:#FBF6E9;display:flex;align-items:center;justify-content:center;gap:6px;">
             <span>⬇️ Download</span>
           </button>
         </div>
@@ -2133,8 +2133,19 @@
             t.innerHTML = '<span>✨ App update ready</span> <button type="button" id="mfSwReloadBtn" style="margin-left:8px;padding:4px 12px;border-radius:999px;border:none;background:var(--accent);color:#000;font-weight:700;cursor:pointer;min-height:36px;">Reload</button>';
             c.appendChild(t);
             document.getElementById('mfSwReloadBtn')?.addEventListener('click', () => {
+              let reloading = false;
+              navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (reloading) return;
+                reloading = true;
+                window.location.reload();
+              }, { once: true });
               worker.postMessage({ action: 'skipWaiting' });
-              window.location.reload();
+              setTimeout(() => {
+                if (!reloading) {
+                  reloading = true;
+                  window.location.reload();
+                }
+              }, 350);
             });
           };
           if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
