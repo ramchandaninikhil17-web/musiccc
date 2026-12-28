@@ -10,20 +10,18 @@ Every feature and status below is verified against the actual source code in thi
 
 ## Downloads — Standalone Windows EXE & Android APK
 
-Download official builds from **[GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases)**.
+Official **`v4.0.0-OLEDPro`** release: **[GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases/tag/v4.0.0-OLEDPro)**
 
-> **Important status note:** No GitHub Release has been published yet as of this commit, so direct asset URLs are not live yet. Once the maintainer publishes release tag `v4.0.0-OLEDPro`, the three files below will appear directly on the Releases page.
-
-| Platform | File | Size (local build) | Standalone? | What you need |
+| Platform | Direct Download | Size | Standalone? | What you need |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows Installer (Recommended)** | `MusicFlow-Setup-4.0.0.exe` | ~132.7 MB | **Yes — 1-file install** | Bundles `MusicFlow.exe`, `node.exe`, `ffmpeg.exe`, `yt-dlp.exe`, `server.js`, `lib/`, `public/`, and `node_modules/`. Install once and run — **no Node.js, Python, or extra downloads needed**. |
-| **Windows Portable Bundle** | `MusicFlow-v4.0.0-Windows-x64-Portable.zip` | ~147.8 MB | **Yes — extract & run** | Same all-in-one bundle without an installer. Extract the ZIP and run `MusicFlow.exe` from inside that folder (do not copy `MusicFlow.exe` alone without its folder files). |
-| **Android Standalone APK** | `MusicFlow-Final.apk` *(or signed release APK)* | ~2.4 MB *(unsigned R8 release: ~1.37 MB)* | **Yes — 1-APK install** | Includes the bundled UI plus an embedded on-device `127.0.0.1` server (`LocalServer.kt`). **No PC or external server needed.** |
+| **Windows Installer (Recommended)** | **[Download `MusicFlow-Setup-4.0.0.exe`](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-Setup-4.0.0.exe)** | 132.7 MB | **Yes — 1-file install** | Bundles `MusicFlow.exe`, `node.exe`, `ffmpeg.exe`, `yt-dlp.exe`, `server.js`, `lib/`, `public/`, and `node_modules/`. Install once and run — **no Node.js, Python, or extra downloads needed**. |
+| **Windows Portable Bundle** | **[Download `MusicFlow-v4.0.0-Windows-x64-Portable.zip`](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-v4.0.0-Windows-x64-Portable.zip)** | 147.8 MB | **Yes — extract & run** | Same all-in-one bundle without an installer. Extract the ZIP and run `MusicFlow.exe` from inside that folder (do not copy `MusicFlow.exe` alone without its folder files). |
+| **Android Standalone APK** | **[Download `MusicFlow-Final.apk`](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-Final.apk)** | 2.4 MB | **Yes — 1-APK install** | Includes the bundled UI plus an embedded on-device `127.0.0.1` server (`LocalServer.kt`). **No PC or external server needed.** |
 | **Web / Self-Hosted** | Run from source or Docker | — | Server required | See [README.md](README.md) (`npm install && npm start` or `Dockerfile`). |
 
-**Windows 1-step setup:** Download `MusicFlow-Setup-4.0.0.exe` from [GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases), run it (per-user install, no admin required), open MusicFlow, and play.
+**Windows 1-step setup:** Click **[`MusicFlow-Setup-4.0.0.exe`](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-Setup-4.0.0.exe)**, run it (per-user install, no admin required), open MusicFlow, and play.
 
-**Android 1-step setup:** Download `MusicFlow-Final.apk` from [GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases), allow "Install from this source" when Android prompts, tap Install, and play on Wi-Fi or mobile data.
+**Android 1-step setup:** Click **[`MusicFlow-Final.apk`](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-Final.apk)**, allow "Install from this source" when Android prompts, tap Install, and play on Wi-Fi or mobile data.
 
 ---
 
@@ -212,7 +210,7 @@ Download official builds from **[GitHub Releases](https://github.com/ramchandani
 | LRCLIB API | Synced LRC and plain lyrics | Web, Windows, Android | Working *(depends on upstream uptime)* |
 | Google Suggest | Live search autocomplete suggestions | Server, Android | Working |
 | Google Gemini API (Optional) | AI Trending, Smart Radio, Song Info, Playlist Generation | Web, Windows, Android | Partial *(user provides own API key)* |
-| GitHub Releases | Distribution of compiled APK and Windows EXE/ZIP packages | Releases page | Ready *(awaiting first published release)* |
+| GitHub Releases | Distribution of compiled APK and Windows EXE/ZIP packages | Releases page | Working (`v4.0.0-OLEDPro` published) |
 
 ---
 

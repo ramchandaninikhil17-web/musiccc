@@ -25,9 +25,11 @@
 
 ## Downloads & Links
 
-- **Full feature list & standalone download guide:** [FEATURES.md](FEATURES.md)
-- **Source code:** [github.com/ramchandaninikhil17-web/musiccc](https://github.com/ramchandaninikhil17-web/musiccc)
-- **Android APK & Windows EXE:** [GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases) (binaries are intentionally not committed to Git)
+- **Windows Installer (1-file standalone):** [Download `MusicFlow-Setup-4.0.0.exe` (132.7 MB)](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-Setup-4.0.0.exe)
+- **Windows Portable ZIP:** [Download `MusicFlow-v4.0.0-Windows-x64-Portable.zip` (147.8 MB)](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-v4.0.0-Windows-x64-Portable.zip)
+- **Android Standalone APK:** [Download `MusicFlow-Final.apk` (2.4 MB)](https://github.com/ramchandaninikhil17-web/musiccc/releases/download/v4.0.0-OLEDPro/MusicFlow-Final.apk)
+- **Full feature list & platform matrix:** [FEATURES.md](FEATURES.md)
+- **All releases:** [GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases/tag/v4.0.0-OLEDPro)
 - **CI Status:** [GitHub Actions](https://github.com/ramchandaninikhil17-web/musiccc/actions)
 - **Issues & Bug Reports:** [GitHub Issues](https://github.com/ramchandaninikhil17-web/musiccc/issues)
 - **Self-hosted Web App:** Run locally with the Quick Start below, or deploy with Docker on Render/Railway ([docs/DEPLOY_GUIDE.md](docs/DEPLOY_GUIDE.md)).
