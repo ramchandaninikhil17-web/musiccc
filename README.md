@@ -25,13 +25,12 @@
 
 ## Downloads & Links
 
+- **Full feature list & standalone download guide:** [FEATURES.md](FEATURES.md)
 - **Source code:** [github.com/ramchandaninikhil17-web/musiccc](https://github.com/ramchandaninikhil17-web/musiccc)
 - **Android APK & Windows EXE:** [GitHub Releases](https://github.com/ramchandaninikhil17-web/musiccc/releases) (binaries are intentionally not committed to Git)
 - **CI Status:** [GitHub Actions](https://github.com/ramchandaninikhil17-web/musiccc/actions)
 - **Issues & Bug Reports:** [GitHub Issues](https://github.com/ramchandaninikhil17-web/musiccc/issues)
 - **Self-hosted Web App:** Run locally with the Quick Start below, or deploy with Docker on Render/Railway ([docs/DEPLOY_GUIDE.md](docs/DEPLOY_GUIDE.md)).
-
-> **Custom domain note:** `CNAME` currently points to `musicwalahnar.com`, whose DNS does not resolve at the moment (so GitHub Pages redirects `github.io/musiccc/` there). Configure DNS for that domain or remove `CNAME` to serve the landing page on `https://ramchandaninikhil17-web.github.io/musiccc/`.
 
 ---
 
@@ -152,6 +151,7 @@ musiccc/
 
 ## Documentation & Contributing
 
+- Feature guide & standalone downloads: [FEATURES.md](FEATURES.md)
 - Documentation hub: [docs/README.md](docs/README.md)
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Security policy: [SECURITY.md](SECURITY.md)

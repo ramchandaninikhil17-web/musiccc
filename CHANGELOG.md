@@ -7,6 +7,7 @@ All notable changes to MusicFlow are documented here.
 ## v4.0.0-OLEDPro
 
 ### Added
+- **Comprehensive feature & download guide:** Added `FEATURES.md` covering all 12 requested sections in `Feature name | What it does | Supported platforms | Status` format, separating Working, Partial, and Planned items honestly without dead website links.
 - **Open-source community files:** Added `CODE_OF_CONDUCT.md`, `SECURITY.md`, `docs/README.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml`, and `.github/pull_request_template.md`.
 - **CI security gate:** Added `security-check` job in `.github/workflows/ci.yml` to block tracked secrets/binaries and run `npm audit --omit=dev --audit-level=high`.
 
