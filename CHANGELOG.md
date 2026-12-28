@@ -7,6 +7,16 @@ All notable changes to MusicFlow are documented here.
 ## v4.0.0-OLEDPro
 
 ### Added
+- **Open-source community files:** Added `CODE_OF_CONDUCT.md`, `SECURITY.md`, `docs/README.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml`, and `.github/pull_request_template.md`.
+- **CI security gate:** Added `security-check` job in `.github/workflows/ci.yml` to block tracked secrets/binaries and run `npm audit --omit=dev --audit-level=high`.
+
+### Fixed
+- **Dependency vulnerabilities:** Patched `proxy-addr` (`2.0.8`, Critical) and `body-parser` (`1.20.9`, High) via `npm audit fix` (2 moderate advisories remain in transitive `qs@6.15.5` under `express@4.22.2`).
+- **UserData corruption on save:** `saveUserData()` now quarantines corrupt `userData.json` and attempts recovery from the newest daily backup instead of silently wiping data to `{}` (covered by `test/userdata-recovery.test.js`).
+- **Update/APK endpoints:** `/api/app-version`, `/api/check-update`, `/MusicFlow.apk`, and `/api/download-apk` now accurately report `apkAvailable` and fall back to GitHub Releases when no local APK is present.
+- **Broken links & SW cache name:** Fixed broken links in `mobile/android/README.md` and `docs/reports/`, aligned `public/sw.js` cache name to `musicflow-v4.0.0-oledpro`, and replaced dead custom-domain links in `README.md` and `index.html`.
+
+### Added (earlier in v4.0.0-OLEDPro)
 - **Modular backend (`lib/`):** Split `server.js` into `lib/config.js`, `lib/middleware/security.js`, `lib/routes/{system,search,media,ai}.js`, `lib/services/{cache,gemini,playlistJobs,searchHelpers,streamHealth,ytdlp}.js`, and `lib/store/userData.js`.
 - **Single version source (`version.json`):** Shared by `lib/config.js` and Android `app/build.gradle.kts`.
 - **Security hardening:** Host-header DNS-rebinding guard (`421`), strict CORS allow-list, SSRF blocking, optional `MUSICFLOW_PIN` gate, TLS verification on by default, `geminiApiKey` stripped/scrubbed on read/write/archive, `x-goog-api-key` header proxy, and prototype-pollution sanitization.

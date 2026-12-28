@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest an improvement or new feature for MusicFlow
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you'd like it to work.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Web UI / UX
+        - Playback & Audio Engine
+        - Backend API / Downloads
+        - Windows Desktop
+        - Android APK
+        - Docs / Tooling

@@ -2,7 +2,7 @@ name: MusicFlow CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, repo-cleanup, "agent/**" ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -36,6 +36,27 @@ jobs:
         run: npm test
       - name: Build production web bundle
         run: npm run build:web
+
+  security-check:
+    name: Repo Hygiene & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Block tracked secrets and built binaries
+        shell: bash
+        run: |
+          BAD=$(git ls-files | grep -E '(^\.env$|\.jks$|\.keystore$|keystore\.properties$|google-services\.json$|\.apk$|\.aab$|\.exe$|^data/|^test\.mp3$|^public/dist/|^release/windows/)' || true)
+          if [ -n "$BAD" ]; then
+            echo "ERROR: Forbidden files tracked in Git:"
+            echo "$BAD"
+            exit 1
+          fi
+      - name: Check production dependencies for high/critical advisories
+        run: npm audit --omit=dev --audit-level=high
 
   e2e-shell:
     name: Linux Shell End-to-End Tests
