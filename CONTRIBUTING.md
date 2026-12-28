@@ -1,12 +1,12 @@
 # Contributing
 
-Thanks for your interest in improving MusicFlow. This document covers the development setup, how to run tests, and the conventions the codebase follows.
+Thanks for helping improve MusicFlow! Here is how to set up the repo, run tests, and submit changes.
 
 ---
 
 ## Development Setup
 
-1. **Clone the repo:**
+1. **Clone the repository:**
 
    ```bash
    git clone https://github.com/ramchandaninikhil17-web/musiccc.git
@@ -19,100 +19,72 @@ Thanks for your interest in improving MusicFlow. This document covers the develo
    npm install
    ```
 
-   This also runs `prepare-binaries.js`, which downloads the `yt-dlp` binary for your platform.
+   This installs `express`, `cors`, and `ffmpeg-static`, and runs `prepare-binaries.js` to download `yt-dlp` if it is not already installed.
 
-3. **Start the dev server:**
+3. **Start the server:**
 
    ```bash
-   npm run dev
+   npm start
    ```
 
-   The server starts on `http://localhost:3000` and binds to `0.0.0.0` by default. There is no hot-reload — restart the server after changing `server.js`.
-
-   Frontend changes (`public/`) are served directly and take effect on browser refresh.
+   The server starts on `http://localhost:3000` (auto-incrementing up to `3010` if busy). Restart the server after backend changes; frontend changes in `public/` take effect on refresh.
 
 ---
 
 ## Running Tests
 
-The test suite uses Node's built-in `assert` module — no test framework to install.
-
-### Run all tests
+Tests use Node's built-in `assert` module — no extra test framework is required.
 
 ```bash
+# Cross-platform Node test suites
+npm test
+
+# Full Linux shell + Node end-to-end suite (Linux / macOS / WSL / Git Bash)
 bash test/run-all.sh
+
+# Build fingerprinted production web assets (public/dist/)
+npm run build:web
 ```
 
-This runs every test suite sequentially. The API and client tests boot an isolated server copy in `/tmp` with a stubbed `yt-dlp`, so nothing touches your real data, downloads, or dev server port.
-
-### Run a single test
+Run a single suite directly:
 
 ```bash
 node test/dom-ids.test.js
-node test/crossfade.test.js
+node test/security.test.js
 ```
-
-### Test suites
-
-| File | What it tests |
-|:---|:---|
-| `zip.test.js` | ZIP writer in `lib/zip.js` |
-| `dom-ids.test.js` | HTML element IDs referenced by `app.js` exist in `index.html` |
-| `ui-features.test.js` | Static UI feature wiring (CSS classes, data attributes) |
-| `playlist-remove.test.js` | Playlist removal logic |
-| `queue-reorder.test.js` | Queue ordering, shuffle, and drag-reorder |
-| `crossfade.test.js` | Crossfade timing and gain curves |
-| `search-suggest.test.js` | Search suggestion ranking and filtering |
-| `browse-discovery.test.js` | Browse/discovery page data flow |
-| `voice.test.js` | Voice assistant command parsing |
-| `api-download.test.sh` | Download API end-to-end (shell script, boots server with fake yt-dlp) |
-| `client-download.test.js` | Client-side download logic against a live server |
 
 ---
 
-## Code Style
+## Code Style & Conventions
 
-- **No frameworks.** The frontend is vanilla HTML, CSS, and JavaScript. The backend is plain Express. Keep it that way.
-- **No external test runners.** Tests use `node:assert` and `node:test` (or plain scripts). Adding Jest, Mocha, etc. is not needed.
-- **No TypeScript.** The project uses plain JavaScript with JSDoc comments where helpful.
-- **Semicolons:** Yes.
-- **Quotes:** Single quotes for JS strings.
-- **Indentation:** 2 spaces.
-- **Comments:** Keep existing comments intact. Add comments for non-obvious logic but don't over-document trivial code.
+- **No frameworks:** Frontend is vanilla HTML, CSS, and JavaScript. Backend is modular Express (`lib/`).
+- **No external test runners:** Use Node's built-in `assert` and plain scripts.
+- **Formatting:** 2-space indentation, semicolons, single quotes in JS.
+- **Single version source:** Update `version.json` when bumping versions.
+- **No secrets or binaries in Git:** Never commit `.env`, keystores, `keystore.properties`, `data/`, APKs, AABs, EXEs, ZIPs, or logs.
 
 ---
 
 ## Project Layout
 
 | Path | Ownership |
-|:---|:---|
-| `server.js` | All backend routes, streaming logic, download pipeline |
-| `public/js/app.js` | Entire frontend — player, UI, orb, PiP, EQ, Pomodoro |
-| `public/css/style.css` | All styles |
-| `public/index.html` | SPA shell |
-| `lib/zip.js` | Dependency-free ZIP writer (used for playlist downloads) |
-| `prepare-binaries.js` | Build-time binary downloader |
-| `MusicFlowLauncher.cs` | Windows desktop launcher source |
-| `mobile/android/` | Native Android app |
-| `test/` | All tests and fixtures |
+| :--- | :--- |
+| `server.js` | Express entry point and HTTP lifecycle |
+| `lib/` | Backend config, security middleware, routes, services, `userData.js`, `zip.js` |
+| `public/` | Web/PWA frontend (`index.html`, `css/style.css`, `js/app.js`, `icons/`, `sw.js`) |
+| `desktop/` | Windows .NET 8 WebView2 desktop shell |
+| `mobile/android-apk-lite/` | Standalone Android APK (`com.musicflow.player`) |
+| `mobile/android/` | PC-connected Android thin client (`com.musicflow.mobile`) |
+| `scripts/` | Build and diagnostic scripts |
+| `test/` | Node suites, bash E2E scripts, fixtures |
+| `docs/` | Guides, architecture, API reference, reports, audits, archive |
 
 ---
 
 ## Pull Request Guidelines
 
-1. **One concern per PR.** Don't mix a bug fix with an unrelated refactor.
-2. **Run the tests** before submitting: `bash test/run-all.sh`.
-3. **Describe what and why** in the PR body. Link to an issue if one exists.
-4. **Don't commit binaries** (`yt-dlp`, `yt-dlp.exe`, `MusicFlow.exe`, `ffmpeg`). These are in `.gitignore` for a reason — they're downloaded at install time.
-5. **Don't commit user data** (`data/userData.json`, `data/runtime.json`, log files, `temp_downloads/`).
-
----
-
-## Reporting Issues
-
-When reporting a bug, include:
-
-- Your OS and Node.js version (`node --version`)
-- Browser name and version
-- Steps to reproduce
-- Console output or error messages (both browser console and server terminal)
+1. Create a feature/fix branch (do not push directly to `main`).
+2. Keep commits small using `feat:`, `fix:`, `docs:`, or `chore:` prefixes.
+3. Check `git diff --cached` for secrets before committing.
+4. Run `npm test` (and `npm run build:web` for frontend edits) before opening a PR.
+5. Update `README.md` and `CHANGELOG.md` when behavior changes.
