@@ -118,6 +118,8 @@ const app = createApp();
 function startServer(port = INITIAL_PORT, maxTries = 10, bindHost = HOST) {
   return new Promise((resolve, reject) => {
     const server = http.createServer(app);
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
 
     server.on('error', (err) => {
       if (err.code === 'EADDRINUSE' && maxTries > 0) {
@@ -132,6 +134,22 @@ function startServer(port = INITIAL_PORT, maxTries = 10, bindHost = HOST) {
       const addr = server.address();
       activePort = typeof addr === 'object' && addr ? addr.port : port;
       publishRuntimeInfo(activePort);
+      const cleanupRuntime = () => {
+        try {
+          if (fs.existsSync(RUNTIME_FILE)) {
+            const cur = JSON.parse(fs.readFileSync(RUNTIME_FILE, 'utf8'));
+            if (cur && cur.pid === process.pid) fs.unlinkSync(RUNTIME_FILE);
+          }
+        } catch {}
+      };
+      const shutdown = () => {
+        cleanupRuntime();
+        server.close(() => process.exit(0));
+        const force = setTimeout(() => process.exit(0), 3000);
+        if (force.unref) force.unref();
+      };
+      process.once('SIGTERM', shutdown);
+      process.once('SIGINT', shutdown);
       console.log('\n============================================================');
       console.log(`  🎵  MusicFlow v${VERSION_INFO.version} — High-Performance Music Engine`);
       console.log('============================================================');

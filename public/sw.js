@@ -1,4 +1,4 @@
-const CACHE_NAME = 'musicflow-v4.1.0-neobrutal';
+const CACHE_NAME = 'musicflow-v5.0.0-gold';
 
 const ASSETS = [
   '/',
@@ -7,7 +7,8 @@ const ASSETS = [
   '/js/app.js',
   '/manifest.json',
   '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '/icons/icon-512.png',
+  '/icons/logo-mark.png'
 ];
 
 const APP_SHELL_PATHS = new Set(['/', '/index.html', '/css/style.css', '/js/app.js', '/manifest.json']);
@@ -47,8 +48,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Audio streams, downloads, or websocket/ranges must bypass cache
+  // Audio streams, downloads, offline-stream, prefetch, or websocket/ranges must bypass cache
   if (url.pathname.startsWith('/api/stream') ||
+      url.pathname.startsWith('/api/offline-stream') ||
+      url.pathname.startsWith('/api/prefetch') ||
       url.pathname.startsWith('/api/download') ||
       url.pathname.startsWith('/api/playlist-download') ||
       req.headers.has('range')) {

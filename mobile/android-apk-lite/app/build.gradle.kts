@@ -109,4 +109,7 @@ dependencies {
 
     // Palette for dynamic dominant-color gradients
     implementation("androidx.palette:palette-ktx:1.0.0")
+
+    // JVM unit tests
+    testImplementation("junit:junit:4.13.2")
 }

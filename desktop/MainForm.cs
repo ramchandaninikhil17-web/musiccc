@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 
 namespace MusicFlowLite;
 
@@ -34,12 +36,25 @@ internal sealed class MainForm : Form
 
     private string? _appDir;
     private int _activePort;
+    private int _rendererCrashCount;
     private bool _webViewReady;
     private bool _allowClose = true;
     private bool _isFullScreen;
+    private readonly List<int> _registeredHotkeys = new();
     private FormBorderStyle _preFullScreenBorder = FormBorderStyle.Sizable;
     private FormWindowState _preFullScreenState = FormWindowState.Normal;
     private Rectangle _preFullScreenBounds;
+
+    private const int WM_HOTKEY = 0x0312;
+    private const uint MOD_NOREPEAT = 0x4000;
+    private const int HOTKEY_PLAY_PAUSE = 1001;
+    private const int HOTKEY_NEXT = 1002;
+    private const int HOTKEY_PREV = 1003;
+    private const int HOTKEY_STOP = 1004;
+    private const uint VK_MEDIA_NEXT_TRACK = 0xB0;
+    private const uint VK_MEDIA_PREV_TRACK = 0xB1;
+    private const uint VK_MEDIA_STOP = 0xB2;
+    private const uint VK_MEDIA_PLAY_PAUSE = 0xB3;
 
     public MainForm(EventWaitHandle bringToFrontEvent)
     {
@@ -152,10 +167,83 @@ internal sealed class MainForm : Form
         Shown += async (_, _) =>
         {
             InitializeTrayIcon();
+            HookSystemEvents();
             await StartAppAsync();
         };
         FormClosing += OnFormClosing;
         StartBringToFrontListener();
+    }
+
+    private bool _systemEventsHooked;
+
+    private void HookSystemEvents()
+    {
+        if (_systemEventsHooked) return;
+        _systemEventsHooked = true;
+        _serverManager.ServerRecovered += OnServerRecovered;
+        _serverManager.ServerFailed += OnServerFailed;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+    }
+
+    private void UnhookSystemEvents()
+    {
+        if (!_systemEventsHooked) return;
+        _systemEventsHooked = false;
+        _serverManager.ServerRecovered -= OnServerRecovered;
+        _serverManager.ServerFailed -= OnServerFailed;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+    }
+
+    private void OnServerRecovered(int port)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        BeginInvoke(() =>
+        {
+            int previousPort = _activePort;
+            _activePort = port;
+            if (previousPort != port && _webViewReady && _webView.CoreWebView2 != null)
+            {
+                _webView.CoreWebView2.Navigate($"http://localhost:{port}/?autoplay=1");
+            }
+            else
+            {
+                RunPlayerScript("if(window.PlaybackController){window.PlaybackController.onServerRecovered();}");
+            }
+            AppLogger.Info($"Recovered audio engine on port {port}");
+        });
+    }
+
+    private void OnServerFailed(string message)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        BeginInvoke(() => SetError(message));
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume && !IsDisposed && IsHandleCreated)
+        {
+            BeginInvoke(() => RunPlayerScript("if(window.PlaybackController){window.PlaybackController.onPowerResume();}"));
+        }
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        string flag = e.IsAvailable ? "true" : "false";
+        BeginInvoke(() => RunPlayerScript($"if(window.PlaybackController){{window.PlaybackController.onNetworkChange({flag});}}"));
+    }
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        bool online = NetworkInterface.GetIsNetworkAvailable();
+        string flag = online ? "true" : "false";
+        BeginInvoke(() => RunPlayerScript($"if(window.PlaybackController){{window.PlaybackController.onNetworkChange({flag});}}"));
     }
 
     private void InitializeTrayIcon()
@@ -179,6 +267,7 @@ internal sealed class MainForm : Form
         minToTrayOnCloseItem.CheckedChanged += (_, _) =>
         {
             _allowClose = !minToTrayOnCloseItem.Checked;
+            SaveWindowBounds();
         };
         trayMenu.Items.Add(minToTrayOnCloseItem);
 
@@ -190,6 +279,7 @@ internal sealed class MainForm : Form
         lanToggleItem.CheckedChanged += async (_, _) =>
         {
             _serverManager.AllowLanAccess = lanToggleItem.Checked;
+            SaveWindowBounds();
             if (lanToggleItem.Checked)
             {
                 MessageBox.Show(
@@ -227,6 +317,69 @@ internal sealed class MainForm : Form
     {
         base.OnHandleCreated(e);
         EnableDarkTitleBar(Handle);
+        RegisterGlobalMediaKeys();
+    }
+
+    private void RegisterGlobalMediaKeys()
+    {
+        UnregisterGlobalMediaKeys();
+        TryRegisterHotkey(HOTKEY_PLAY_PAUSE, VK_MEDIA_PLAY_PAUSE, "Play/Pause");
+        TryRegisterHotkey(HOTKEY_NEXT, VK_MEDIA_NEXT_TRACK, "Next Track");
+        TryRegisterHotkey(HOTKEY_PREV, VK_MEDIA_PREV_TRACK, "Previous Track");
+        TryRegisterHotkey(HOTKEY_STOP, VK_MEDIA_STOP, "Stop");
+    }
+
+    private void TryRegisterHotkey(int id, uint vk, string label)
+    {
+        try
+        {
+            if (RegisterHotKey(Handle, id, MOD_NOREPEAT, vk))
+            {
+                _registeredHotkeys.Add(id);
+            }
+            else
+            {
+                AppLogger.Info($"Global media hotkey '{label}' already claimed by another app; skipping.");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"RegisterHotKey failed for {label}", ex);
+        }
+    }
+
+    private void UnregisterGlobalMediaKeys()
+    {
+        if (!IsHandleCreated) return;
+        foreach (int id in _registeredHotkeys)
+        {
+            try { UnregisterHotKey(Handle, id); } catch { }
+        }
+        _registeredHotkeys.Clear();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_HOTKEY)
+        {
+            int id = m.WParam.ToInt32();
+            switch (id)
+            {
+                case HOTKEY_PLAY_PAUSE:
+                    RunPlayerScript("document.getElementById('playPauseBtn')?.click();");
+                    return;
+                case HOTKEY_NEXT:
+                    RunPlayerScript("document.getElementById('nextBtn')?.click();");
+                    return;
+                case HOTKEY_PREV:
+                    RunPlayerScript("document.getElementById('prevBtn')?.click();");
+                    return;
+                case HOTKEY_STOP:
+                    RunPlayerScript("if(window.PlaybackController){window.PlaybackController.stop();}else if(typeof audioPlayer!=='undefined'&&audioPlayer&&!audioPlayer.paused)audioPlayer.pause();");
+                    return;
+            }
+        }
+        base.WndProc(ref m);
     }
 
     private void StartBringToFrontListener()
@@ -239,7 +392,7 @@ internal sealed class MainForm : Form
                 {
                     if (_bringToFrontEvent.WaitOne(500))
                     {
-                        if (!IsDisposed)
+                        if (!IsDisposed && IsHandleCreated)
                         {
                             BeginInvoke(RestoreAndFocus);
                         }
@@ -463,6 +616,7 @@ internal sealed class MainForm : Form
             {
                 if (args.IsSuccess)
                 {
+                    _rendererCrashCount = 0;
                     _splashPanel.Visible = false;
                     _webView.Focus();
                     TrimProcessMemory();
@@ -490,18 +644,32 @@ internal sealed class MainForm : Form
             }
         };
 
-        // Recover gracefully if a renderer process crashes
+        // Recover gracefully if a renderer or browser process crashes
         core.ProcessFailed += (_, args) =>
         {
-            if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+            AppLogger.Warn($"WebView2 ProcessFailed: {args.ProcessFailedKind}");
+            if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited ||
+                args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
             {
-                BeginInvoke(() =>
+                if (_rendererCrashCount++ < 3)
                 {
-                    if (_activePort != 0)
+                    BeginInvoke(() =>
                     {
-                        _webView.CoreWebView2?.Navigate($"http://localhost:{_activePort}/");
-                    }
-                });
+                        if (_activePort != 0)
+                        {
+                            _webView.CoreWebView2?.Navigate($"http://localhost:{_activePort}/");
+                        }
+                    });
+                }
+                else
+                {
+                    SetError("The audio UI crashed repeatedly. Click Retry Launch to recover.");
+                }
+            }
+            else if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                _webViewReady = false;
+                BeginInvoke(async () => await StartAppAsync());
             }
         };
 
@@ -657,6 +825,8 @@ internal sealed class MainForm : Form
         }
 
         SaveWindowBounds();
+        UnhookSystemEvents();
+        UnregisterGlobalMediaKeys();
         _lifetimeCts.Cancel();
         if (_trayIcon != null)
         {
@@ -674,6 +844,8 @@ internal sealed class MainForm : Form
         public int Width { get; set; }
         public int Height { get; set; }
         public bool Maximized { get; set; }
+        public bool MinimizeToTrayOnClose { get; set; }
+        public bool AllowLanAccess { get; set; }
     }
 
     private void RestoreWindowBounds()
@@ -686,6 +858,11 @@ internal sealed class MainForm : Form
             if (File.Exists(WindowStateFile))
             {
                 var state = JsonSerializer.Deserialize<WindowBoundsState>(File.ReadAllText(WindowStateFile));
+                if (state != null)
+                {
+                    _allowClose = !state.MinimizeToTrayOnClose;
+                    _serverManager.AllowLanAccess = state.AllowLanAccess;
+                }
                 if (state != null && state.Width >= 420 && state.Height >= 600)
                 {
                     var rect = new Rectangle(state.X, state.Y, state.Width, state.Height);
@@ -726,7 +903,9 @@ internal sealed class MainForm : Form
                 Y = bounds.Y,
                 Width = bounds.Width,
                 Height = bounds.Height,
-                Maximized = WindowState == FormWindowState.Maximized
+                Maximized = WindowState == FormWindowState.Maximized,
+                MinimizeToTrayOnClose = !_allowClose,
+                AllowLanAccess = _serverManager.AllowLanAccess
             };
 
             Directory.CreateDirectory(StateDir);
@@ -737,6 +916,12 @@ internal sealed class MainForm : Form
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
     [DllImport("kernel32.dll")]
     private static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);

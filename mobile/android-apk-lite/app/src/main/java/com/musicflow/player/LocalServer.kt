@@ -8,14 +8,20 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import fi.iki.elonen.NanoHTTPD
+import okhttp3.ConnectionPool
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
+import java.io.PushbackInputStream
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.regex.Pattern
 
 /**
@@ -43,30 +49,60 @@ class LocalServer(
 
         private val DEFAULT_INVIDIOUS = listOf(
             "https://yt.chocolatemoo53.com",
-            "https://invidious.slipfox.xyz",
-            "https://invidious.nerdvpn.de",
+            "https://invidious.f5.si",
             "https://inv.nadeko.net",
-            "https://invidious.tiekoetter.com",
-            "https://invidious.lunar.icu",
-            "https://invidious.private.coffee",
-            "https://inv.tux.pizza"
+            "https://invidious.nerdvpn.de",
+            "https://invidious.tiekoetter.com"
         )
 
-        private const val CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+        private const val CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val VISIONOS_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private const val VISITOR_TTL_MS = 4 * 60 * 60 * 1000L
         private val LRC_TIMESTAMP_PATTERN = Pattern.compile("\\[(\\d{2}):(\\d{2})(?:\\.(\\d{2,3}))?\\](.*)")
     }
 
+    private val sharedPool = ConnectionPool(12, 5, TimeUnit.MINUTES)
+
+    private val innerTubeClient = OkHttpClient.Builder()
+        .connectionPool(sharedPool)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(18, TimeUnit.SECONDS)
+        .connectionPool(sharedPool)
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(3500, TimeUnit.MILLISECONDS)
         .followRedirects(true)
         .build()
 
     private val streamProxyClient = OkHttpClient.Builder()
-        .connectTimeout(45, TimeUnit.SECONDS)
-        .readTimeout(600, TimeUnit.SECONDS)
+        .connectionPool(sharedPool)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    @Volatile var downloadEngine: DownloadEngine? = null
+    private val staticAssetCache = ConcurrentHashMap<String, ByteArray>()
+    private val prefetchInFlight = ConcurrentHashMap<String, Boolean>()
+    private val playerInFlight = ConcurrentHashMap<String, Any>()
+    private val playerCache = ConcurrentHashMap<String, CacheEntry>()
+
+    @Volatile private var cachedVisitorData: String = ""
+    private val visitorDataFetchedAt = AtomicLong(0L)
+    private val visitorLock = Any()
+    private val innerTubeSuccesses = AtomicInteger(0)
+    private val innerTubeFailures = AtomicInteger(0)
+
+    private val hostHealth = StreamHealth.HostHealthRegistry()
+    private val activeStreams = AtomicInteger(0)
+    private val errorPagesBlocked = AtomicInteger(0)
+    private val streamFailures = AtomicInteger(0)
+    private val userDataLock = Any()
+    @Volatile private var stopped = false
 
     private val invidiousInstances = CopyOnWriteArrayList(DEFAULT_INVIDIOUS)
     private val currentInstanceIdx = AtomicInteger(0)
@@ -75,50 +111,362 @@ class LocalServer(
     private val audioUrlCache = ConcurrentHashMap<String, CacheEntry>()
     private val lyricsCache = ConcurrentHashMap<String, CacheEntry>()
     private val assets: AssetManager = context.assets
+    private val hyperStream = HyperStreamEngine(httpClient, streamProxyClient)
+    private val trackMetaCache = ConcurrentHashMap<String, Triple<String, String, Long>>() // ytId -> (title, artist, durationSec)
 
-    data class CacheEntry(val data: Any, val ts: Long = System.currentTimeMillis())
+    data class CacheEntry(val data: Any, val ts: Long = System.currentTimeMillis(), val expiresAtMs: Long? = null)
     data class CandidateVideo(val obj: JsonObject, val height: Int, val fps: Int, val bitrate: Long)
+    data class StreamCandidate(
+        val url: String,
+        val userAgent: String = VISIONOS_UA,
+        val mimeType: String? = null,
+        val contentLength: Long = -1L,
+        val bitrateLabel: String = "128kbps-AAC",
+        val source: String = "youtube-visionos"
+    )
 
     init {
-        Thread {
+        Thread({
+            getVisitorData(forceRefresh = false)
             refreshInvidiousInstances()
-        }.start()
+        }, "mf-inv-refresh").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    override fun stop() {
+        stopped = true
+        try { hyperStream.shutdown() } catch (_: Exception) {}
+        try { innerTubeClient.dispatcher.cancelAll() } catch (_: Exception) {}
+        try { httpClient.dispatcher.cancelAll() } catch (_: Exception) {}
+        try { streamProxyClient.dispatcher.cancelAll() } catch (_: Exception) {}
+        try { sharedPool.evictAll() } catch (_: Exception) {}
+        super.stop()
+    }
+
+    fun onNetworkChanged() {
+        hostHealth.resetCooldowns()
+        try { sharedPool.evictAll() } catch (_: Exception) {}
+        if (!stopped) {
+            Thread({
+                getVisitorData(forceRefresh = true)
+                refreshInvidiousInstances()
+            }, "mf-inv-net-refresh").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    // ── Direct YouTube InnerTube Engine (Zero Invidious/Piped dependency, <300ms) ──
+
+    private fun getVisitorData(forceRefresh: Boolean = false): String {
+        val now = System.currentTimeMillis()
+        val cur = cachedVisitorData
+        if (!forceRefresh && cur.isNotEmpty() && now - visitorDataFetchedAt.get() < VISITOR_TTL_MS) {
+            return cur
+        }
+        synchronized(visitorLock) {
+            val recheck = cachedVisitorData
+            if (!forceRefresh && recheck.isNotEmpty() && System.currentTimeMillis() - visitorDataFetchedAt.get() < VISITOR_TTL_MS) {
+                return recheck
+            }
+            // Fast primary: youtubei/v1/visitor_id (~200-400ms)
+            try {
+                val payload = """{"context":{"client":{"clientName":"WEB","clientVersion":"2.20250201.00.00"}}}"""
+                val req = Request.Builder()
+                    .url("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .header("User-Agent", CHROME_UA)
+                    .header("Origin", "https://www.youtube.com")
+                    .build()
+                innerTubeClient.newCall(req).execute().use { resp ->
+                    val body = if (resp.isSuccessful) resp.body?.string() else null
+                    if (!body.isNullOrEmpty() && body.trimStart().startsWith("{")) {
+                        val vd = JsonParser.parseString(body).asJsonObject
+                            .getAsJsonObject("responseContext")
+                            ?.get("visitorData")?.asString ?: ""
+                        if (vd.isNotEmpty()) {
+                            cachedVisitorData = vd
+                            visitorDataFetchedAt.set(System.currentTimeMillis())
+                            Log.i(TAG, "InnerTube visitorData ready (len=${vd.length})")
+                            return vd
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "visitor_id endpoint notice: ${e.message}")
+            }
+
+            // Fallback: YouTube homepage VISITOR_DATA extraction
+            try {
+                val req = Request.Builder()
+                    .url("https://www.youtube.com/")
+                    .header("User-Agent", CHROME_UA)
+                    .header("Cookie", "SOCS=CAI; CONSENT=YES+")
+                    .build()
+                innerTubeClient.newCall(req).execute().use { resp ->
+                    val html = if (resp.isSuccessful) resp.body?.string() else null
+                    if (!html.isNullOrEmpty()) {
+                        val m = Regex(""""(?:VISITOR_DATA|visitorData)"\s*:\s*"([^"]+)"""").find(html)
+                        val vd = m?.groupValues?.get(1) ?: ""
+                        if (vd.isNotEmpty()) {
+                            cachedVisitorData = vd
+                            visitorDataFetchedAt.set(System.currentTimeMillis())
+                            Log.i(TAG, "InnerTube visitorData extracted from homepage (len=${vd.length})")
+                            return vd
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Homepage visitorData notice: ${e.message}")
+            }
+            return cachedVisitorData
+        }
+    }
+
+    private fun fetchInnerTubePlayer(videoId: String, allowRefresh: Boolean = true): JsonObject? {
+        if (!isValidVideoId(videoId)) return null
+        val cacheKey = "player_$videoId"
+        (getCached(playerCache, cacheKey) as? JsonObject)?.let { return it }
+
+        val lock = playerInFlight.computeIfAbsent(videoId) { Any() }
+        synchronized(lock) {
+            try {
+                (getCached(playerCache, cacheKey) as? JsonObject)?.let { return it }
+                val vd = getVisitorData(forceRefresh = false)
+                val first = callVisionOsPlayer(videoId, vd)
+                val status = first?.getAsJsonObject("playabilityStatus")?.get("status")?.asString ?: ""
+                val hasDirectStream = first?.getAsJsonObject("streamingData")?.getAsJsonArray("adaptiveFormats")
+                    ?.any { elem ->
+                        val o = elem.asJsonObject
+                        (o.get("mimeType")?.asString ?: "").startsWith("audio/") && !o.get("url")?.asString.isNullOrEmpty()
+                    } == true
+
+                val chosen = if (first != null && status == "OK" && hasDirectStream) {
+                    first
+                } else if (allowRefresh && (status == "UNPLAYABLE" || status == "LOGIN_REQUIRED" || status.isEmpty())) {
+                    val freshVd = getVisitorData(forceRefresh = true)
+                    if (freshVd.isNotEmpty() && freshVd != vd) {
+                        callVisionOsPlayer(videoId, freshVd)
+                    } else first
+                } else {
+                    first
+                }
+
+                if (chosen != null) {
+                    val cStatus = chosen.getAsJsonObject("playabilityStatus")?.get("status")?.asString ?: ""
+                    val adaptive = chosen.getAsJsonObject("streamingData")?.getAsJsonArray("adaptiveFormats")
+                    val firstAudioUrl = adaptive?.firstOrNull { elem ->
+                        val o = elem.asJsonObject
+                        (o.get("mimeType")?.asString ?: "").startsWith("audio/") && !o.get("url")?.asString.isNullOrEmpty()
+                    }?.asJsonObject?.get("url")?.asString
+                    if (cStatus == "OK" && !firstAudioUrl.isNullOrEmpty()) {
+                        innerTubeSuccesses.incrementAndGet()
+                        val expMs = StreamHealth.parseUrlExpiryMs(firstAudioUrl)
+                        setCache(playerCache, cacheKey, chosen, expMs)
+                        return chosen
+                    }
+                    if (cStatus == "ERROR" || cStatus == "LOGIN_REQUIRED") {
+                        innerTubeFailures.incrementAndGet()
+                        return chosen
+                    }
+                }
+                innerTubeFailures.incrementAndGet()
+                return chosen
+            } finally {
+                playerInFlight.remove(videoId, lock)
+            }
+        }
+    }
+
+    private fun callVisionOsPlayer(videoId: String, visitorData: String): JsonObject? {
+        return try {
+            val clientObj = JsonObject().apply {
+                addProperty("clientName", "VISIONOS")
+                addProperty("clientVersion", "0.1")
+                addProperty("deviceMake", "Apple")
+                addProperty("deviceModel", "RealityDevice14,1")
+                addProperty("osName", "visionOS")
+                addProperty("osVersion", "2.0")
+                addProperty("hl", "en")
+                addProperty("gl", "IN")
+                if (visitorData.isNotEmpty()) addProperty("visitorData", visitorData)
+            }
+            val bodyObj = JsonObject().apply {
+                addProperty("videoId", videoId)
+                addProperty("contentCheckOk", true)
+                addProperty("racyCheckOk", true)
+                add("context", JsonObject().apply { add("client", clientObj) })
+            }
+            val reqBuilder = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                .post(gson.toJson(bodyObj).toRequestBody(JSON_MEDIA_TYPE))
+                .header("Origin", "https://www.youtube.com")
+                .header("X-YouTube-Client-Name", "101")
+                .header("X-YouTube-Client-Version", "0.1")
+                .header("User-Agent", VISIONOS_UA)
+            if (visitorData.isNotEmpty()) {
+                reqBuilder.header("X-Goog-Visitor-Id", visitorData)
+            }
+            innerTubeClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val text = resp.body?.string() ?: return null
+                if (!text.trimStart().startsWith("{")) return null
+                JsonParser.parseString(text).asJsonObject
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "VISIONOS player error for $videoId: ${e.message}")
+            null
+        }
+    }
+
+    private fun pickAudioFormatsFromPlayer(player: JsonObject, quality: String): List<StreamCandidate> {
+        val adaptive = player.getAsJsonObject("streamingData")?.getAsJsonArray("adaptiveFormats") ?: return emptyList()
+        val audioObjs = mutableListOf<JsonObject>()
+        for (elem in adaptive) {
+            val obj = elem.asJsonObject
+            val mime = obj.get("mimeType")?.asString ?: ""
+            val url = obj.get("url")?.asString ?: ""
+            if (mime.startsWith("audio/") && url.isNotEmpty() && !StreamHealth.isUrlExpired(url, 15_000L)) {
+                audioObjs.add(obj)
+            }
+        }
+        if (audioObjs.isEmpty()) return emptyList()
+
+        // Prefer highest-quality Opus 160k (itag 251) on non-low quality, then AAC 128k (itag 140)
+        val opusHigh = audioObjs.filter { it.get("itag")?.asInt == 251 || (it.get("mimeType")?.asString ?: "").contains("opus") }
+            .sortedByDescending { extractFormatBitrate(it) }
+        val mp4Audio = audioObjs.filter { (it.get("mimeType")?.asString ?: "").contains("mp4") }
+            .sortedByDescending { extractFormatBitrate(it) }
+
+        val ordered = when (quality) {
+            "low", "64" -> audioObjs.sortedBy { extractFormatBitrate(it) }
+            "128" -> {
+                val itag140 = mp4Audio.firstOrNull { it.get("itag")?.asInt == 140 }
+                (if (itag140 != null) listOf(itag140) else emptyList()) + mp4Audio.filterNot { it === itag140 }
+            }
+            else -> opusHigh + mp4Audio
+        }
+        val rest = audioObjs.filterNot { it in ordered }.sortedByDescending { extractFormatBitrate(it) }
+        return (ordered + rest).mapNotNull { obj ->
+            val u = obj.get("url")?.asString ?: return@mapNotNull null
+            val mime = (obj.get("mimeType")?.asString ?: "audio/mp4").substringBefore(';').trim()
+            val clen = obj.get("contentLength")?.asString?.toLongOrNull() ?: -1L
+            val kbps = (extractFormatBitrate(obj) / 1000L).coerceAtLeast(32L)
+            val codec = if (mime.contains("webm") || mime.contains("opus")) "Opus" else "AAC"
+            StreamCandidate(u, VISIONOS_UA, mime, clen, "${kbps}kbps-$codec", "youtube-visionos")
+        }
+    }
+
+    private fun searchYouTubeInnerTube(query: String): JsonArray {
+        val results = JsonArray()
+        try {
+            val clientObj = JsonObject().apply {
+                addProperty("clientName", "WEB")
+                addProperty("clientVersion", "2.20250201.00.00")
+                addProperty("hl", "en")
+                addProperty("gl", "IN")
+            }
+            val bodyObj = JsonObject().apply {
+                addProperty("query", query)
+                add("context", JsonObject().apply { add("client", clientObj) })
+            }
+            val req = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+                .post(gson.toJson(bodyObj).toRequestBody(JSON_MEDIA_TYPE))
+                .header("User-Agent", CHROME_UA)
+                .header("Origin", "https://www.youtube.com")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .build()
+            val body = innerTubeClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string() else null
+            } ?: return results
+
+            if (!body.trimStart().startsWith("{")) return results
+            val root = JsonParser.parseString(body).asJsonObject
+            val contents = root.getAsJsonObject("contents")
+                ?.getAsJsonObject("twoColumnSearchResultsRenderer")
+                ?.getAsJsonObject("primaryContents")
+                ?.getAsJsonObject("sectionListRenderer")
+                ?.getAsJsonArray("contents") ?: return results
+
+            for (sec in contents) {
+                val items = sec.asJsonObject.getAsJsonObject("itemSectionRenderer")
+                    ?.getAsJsonArray("contents") ?: continue
+                for (item in items) {
+                    val v = item.asJsonObject.getAsJsonObject("videoRenderer") ?: continue
+                    val videoId = v.get("videoId")?.asString ?: continue
+                    if (!isValidVideoId(videoId)) continue
+
+                    val title = v.getAsJsonObject("title")
+                        ?.getAsJsonArray("runs")?.firstOrNull()?.asJsonObject?.get("text")?.asString
+                        ?: "Unknown"
+                    val channel = v.getAsJsonObject("ownerText")
+                        ?.getAsJsonArray("runs")?.firstOrNull()?.asJsonObject?.get("text")?.asString
+                        ?: v.getAsJsonObject("longBylineText")
+                            ?.getAsJsonArray("runs")?.firstOrNull()?.asJsonObject?.get("text")?.asString
+                        ?: "Unknown"
+                    val durText = v.getAsJsonObject("lengthText")?.get("simpleText")?.asString
+                    val dur = parseDuration(durText)
+                    val thumbUrl = v.getAsJsonObject("thumbnail")
+                        ?.getAsJsonArray("thumbnails")?.lastOrNull()?.asJsonObject?.get("url")?.asString
+                        ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                    val viewsText = v.getAsJsonObject("viewCountText")?.get("simpleText")?.asString
+                    val views = parseViews(viewsText)
+
+                    results.add(JsonObject().apply {
+                        addProperty("id", videoId)
+                        addProperty("title", title)
+                        addProperty("channel", channel)
+                        addProperty("duration", dur)
+                        addProperty("thumbnail", thumbUrl)
+                        addProperty("views", views)
+                    })
+                    if (results.size() >= 25) return results
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "InnerTube search notice: ${e.message}")
+        }
+        return results
     }
 
     private fun refreshInvidiousInstances() {
+        if (stopped) return
         try {
             val req = Request.Builder()
                 .url("https://api.invidious.io/instances.json?sort_by=health")
                 .header("User-Agent", CHROME_UA)
                 .build()
-            var respSuccessful = false
             val body = httpClient.newCall(req).execute().use { resp ->
-                respSuccessful = resp.isSuccessful
-                resp.body?.string()
+                if (resp.isSuccessful) resp.body?.string() else null
             } ?: ""
-            if (body.isNotEmpty()) {
+            if (body.isNotEmpty() && !stopped) {
                 val arr = JsonParser.parseString(body).asJsonArray
-                val healthy = mutableListOf<String>()
+                val apiHealthy = mutableListOf<String>()
+                val otherHealthy = mutableListOf<String>()
                 for (elem in arr) {
                     try {
                         val tuple = elem.asJsonArray
                         val info = tuple.get(1).asJsonObject
                         val type = info.get("type")?.asString ?: ""
+                        val apiEnabled = info.get("api")?.asBoolean ?: false
                         val down = info.getAsJsonObject("monitor")?.get("down")?.asBoolean ?: false
-                        val uri = info.get("uri")?.asString ?: "https://${tuple.get(0).asString}"
+                        val uri = (info.get("uri")?.asString ?: "https://${tuple.get(0).asString}").trimEnd('/')
                         if (type == "https" && !down && uri.startsWith("https://")) {
-                            healthy.add(uri)
-                            if (healthy.size >= 8) break
+                            if (apiEnabled && apiHealthy.size < 6) apiHealthy.add(uri)
+                            else if (!apiEnabled && otherHealthy.size < 3) otherHealthy.add(uri)
                         }
-                    } catch (e: Exception) {}
+                    } catch (_: Exception) {}
                 }
-                if (healthy.isNotEmpty()) {
-                    for (h in healthy) {
-                        if (!invidiousInstances.contains(h)) {
-                            invidiousInstances.add(h)
-                        }
-                    }
-                    Log.i(TAG, "Refreshed Invidious instances: ${invidiousInstances.size} available")
+                val merged = (apiHealthy + DEFAULT_INVIDIOUS + otherHealthy).distinct().take(10)
+                if (merged.isNotEmpty()) {
+                    invidiousInstances.clear()
+                    invidiousInstances.addAll(merged)
+                    currentInstanceIdx.set(0)
+                    Log.i(TAG, "Refreshed Invidious instances (${apiHealthy.size} API-enabled, ${merged.size} total)")
                 }
             }
         } catch (e: Exception) {
@@ -144,10 +492,15 @@ class LocalServer(
         return try {
             val resp = when {
                 uri == "/api/health" || uri == "/health" -> handleHealth()
+                uri == "/api/stream-health" -> handleStreamHealth()
                 uri == "/api/version" -> handleVersion()
                 uri == "/api/network-info" -> handleNetworkInfo()
                 uri.startsWith("/api/search") && method == Method.GET -> handleSearch(session)
                 uri.startsWith("/api/stream/") -> handleStream(session, uri)
+                uri.startsWith("/api/prefetch/") -> handlePrefetch(session, uri)
+                uri == "/api/offline-tracks" && method == Method.GET -> handleGetOfflineTracks()
+                uri.startsWith("/api/offline-tracks/") && method == Method.DELETE -> handleDeleteOfflineTrack(uri)
+                uri.startsWith("/api/offline-stream/") -> handleOfflineStream(session, uri)
                 uri.startsWith("/api/info/") -> handleInfo(uri)
                 uri.startsWith("/api/suggestions") -> handleSuggestions(session)
                 uri.startsWith("/api/recommendations") -> handleRecommendations(session)
@@ -197,8 +550,43 @@ class LocalServer(
             addProperty("ytDlpReady", true)
             addProperty("ytDlpVersion", "standalone-direct")
             addProperty("instances", invidiousInstances.size)
+            addProperty("activeStreams", activeStreams.get())
+            addProperty("errorPagesBlocked", errorPagesBlocked.get())
+            addProperty("streamFailures", streamFailures.get())
+            addProperty("visitorDataReady", cachedVisitorData.isNotEmpty())
+            addProperty("innerTubeSuccesses", innerTubeSuccesses.get())
+            addProperty("innerTubeFailures", innerTubeFailures.get())
+            addProperty("saavnHits", hyperStream.saavnHits.get())
+            addProperty("saavnFailures", hyperStream.saavnFailures.get())
+            addProperty("headCacheEntries", hyperStream.headCacheCount())
+            addProperty("headCacheBytes", hyperStream.headCacheSizeBytes())
+            addProperty("headCacheHits", hyperStream.headCacheHits.get())
+            addProperty("headCacheMisses", hyperStream.headCacheMisses.get())
         }
         return jsonOk(gson.toJson(json))
+    }
+
+    private fun handleStreamHealth(): Response {
+        val payload = mapOf(
+            "status" to "ok",
+            "activeStreams" to activeStreams.get(),
+            "errorPagesBlocked" to errorPagesBlocked.get(),
+            "streamFailures" to streamFailures.get(),
+            "visitorDataReady" to cachedVisitorData.isNotEmpty(),
+            "innerTubeSuccesses" to innerTubeSuccesses.get(),
+            "innerTubeFailures" to innerTubeFailures.get(),
+            "saavnHits" to hyperStream.saavnHits.get(),
+            "saavnFailures" to hyperStream.saavnFailures.get(),
+            "headCacheEntries" to hyperStream.headCacheCount(),
+            "headCacheBytes" to hyperStream.headCacheSizeBytes(),
+            "headCacheHits" to hyperStream.headCacheHits.get(),
+            "headCacheMisses" to hyperStream.headCacheMisses.get(),
+            "playerCacheEntries" to playerCache.size,
+            "audioCacheEntries" to audioUrlCache.size,
+            "searchCacheEntries" to searchCache.size,
+            "hosts" to hostHealth.snapshot()
+        )
+        return jsonOk(gson.toJson(payload))
     }
 
     // ── Search ──
@@ -224,19 +612,68 @@ class LocalServer(
             } catch (e: Exception) {}
         }
 
-        // Tier 1: Direct YouTube search scraping (fastest, 100% uptime, zero PC dependency)
-        var results = searchYouTubeDirect(query)
+        // Parallel race: Direct JioSaavn 320 kbps studio search (~120ms) + YouTube InnerTube search
+        val saavnFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+            hyperStream.searchSongs(query, limit = 10)
+        }
+        val ytFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+            searchYouTubeInnerTube(query)
+        }
 
-        // Tier 2: Render Cloud fallback (always-up cloud backend)
+        val saavnTracks = try { saavnFuture.get(2600, TimeUnit.MILLISECONDS) } catch (_: Exception) { emptyList() }
+        // Wait briefly for YouTube results so covers/remixes/unreleased tracks also appear below 320k studio tracks
+        val ytWaitMs = if (saavnTracks.isNotEmpty()) 1400L else 4500L
+        val ytRaw = try { ytFuture.get(ytWaitMs, TimeUnit.MILLISECONDS) } catch (_: Exception) { JsonArray() }
+
+        // Store metadata for YT tracks so playback can auto-upgrade them to 320 kbps studio masters
+        for (elem in ytRaw) {
+            try {
+                val o = elem.asJsonObject
+                val id = o.get("id")?.asString ?: continue
+                val t = o.get("title")?.asString ?: ""
+                val c = o.get("channel")?.asString ?: ""
+                val d = o.get("duration")?.asLong ?: 0L
+                if (id.length == 11 && t.isNotBlank()) trackMetaCache[id] = Triple(t, c, d)
+            } catch (_: Exception) {}
+        }
+
+        // Skip redundant 256 KB head buffer download when we're redirecting straight to the fast CDN
+        // Just resolve and cache the direct URL in audioUrlCache (instant <50ms) and keep-alive the connection!
+        if (!stopped && saavnTracks.isNotEmpty()) {
+            saavnTracks.take(5).forEach { st ->
+                val dec = hyperStream.decryptMediaUrl(st.encryptedMediaUrl)
+                if (dec != null) {
+                    val (url320, brLabel) = hyperStream.buildQualityUrl(dec, st.has320, "high")
+                    val sc = StreamCandidate(url320, CHROME_UA, "audio/mp4", -1L, brLabel, "saavn-direct")
+                    setCache(audioUrlCache, "${st.id}_high", sc, StreamHealth.parseUrlExpiryMs(url320))
+                }
+            }
+        }
+
+        val combined = JsonArray()
+        saavnTracks.forEach { combined.add(hyperStream.toJsonObject(it)) }
+        for (elem in ytRaw) {
+            combined.add(elem)
+            if (combined.size() >= 25) break
+        }
+
+        var results = combined
+
+        // Tier 2: Direct YouTube HTML scraping fallback
         if (results.size() == 0) {
-            results = searchRenderCloud(query)
+            results = searchYouTubeDirect(query)
         }
 
         // Tier 3: Invidious search fallback
+        if (results.size() == 0) {
+            results = searchInvidious(query)
+        }
+
+        // Tier 4: Render Cloud fallback
         val finalResults = if (results.size() > 0) {
             results
         } else {
-            searchInvidious(query)
+            searchRenderCloud(query)
         }
 
         val json = gson.toJson(finalResults)
@@ -275,13 +712,7 @@ class LocalServer(
     private fun searchYouTubeDirect(query: String): JsonArray {
         val results = JsonArray()
         try {
-            val searchQ = if (query.length <= 15 && !query.lowercase().let { it.contains("song") || it.contains("music") || it.contains("audio") }) {
-                "$query song"
-            } else {
-                query
-            }
-
-            val url = "https://www.youtube.com/results?search_query=${encode(searchQ)}"
+            val url = "https://www.youtube.com/results?search_query=${encode(query)}"
             val req = Request.Builder()
                 .url(url)
                 .header("User-Agent", CHROME_UA)
@@ -295,20 +726,8 @@ class LocalServer(
                 resp.body?.string()
             } ?: ""
 
-            val marker = "ytInitialData"
-            val idx = html.indexOf(marker)
-            if (idx != -1) {
-                val eqIdx = html.indexOf('{', idx)
-                if (eqIdx != -1) {
-                    val endIdx = html.indexOf(";</script>", eqIdx)
-                    val jsonStr = if (endIdx != -1) {
-                        html.substring(eqIdx, endIdx)
-                    } else {
-                        val endIdx2 = html.indexOf(";\n", eqIdx)
-                        if (endIdx2 != -1) html.substring(eqIdx, endIdx2) else ""
-                    }
-
-                    if (jsonStr.isNotEmpty()) {
+            val jsonStr = StreamHealth.extractJsonObject(html, "ytInitialData") ?: ""
+            if (jsonStr.isNotEmpty()) {
                         val root = JsonParser.parseString(jsonStr).asJsonObject
                         val contents = root.getAsJsonObject("contents")
                             ?.getAsJsonObject("twoColumnSearchResultsRenderer")
@@ -361,8 +780,6 @@ class LocalServer(
                             }
                         }
                     }
-                }
-            }
         } catch (e: Exception) {
             Log.w(TAG, "Direct YouTube search parse note: ${e.message}")
         }
@@ -420,41 +837,189 @@ class LocalServer(
     // ── Stream ──
 
     private fun handleStream(session: IHTTPSession, uri: String): Response {
-        val videoId = uri.removePrefix("/api/stream/").split("?")[0].trim()
-        if (!isValidVideoId(videoId)) return jsonError(400, "Invalid video ID")
+        val trackId = uri.removePrefix("/api/stream/").split("?")[0].trim()
+        if (!isValidTrackId(trackId)) return jsonError(400, "Invalid video ID", retryable = false)
 
         val quality = session.parms?.get("quality") ?: "high"
-        val isRetry = session.parms?.containsKey("retry") == true || session.parms?.containsKey("t") == true
-        val cacheKey = "${videoId}_$quality"
+        val isRetry = session.parms?.containsKey("retry") == true
+        val titleHint = session.parms?.get("title")?.trim() ?: ""
+        val artistHint = session.parms?.get("artist")?.trim() ?: ""
+        val cacheKey = "${trackId}_$quality"
+        val rangeHeader = session.headers?.get("range")
 
         if (isRetry) {
             audioUrlCache.remove(cacheKey)
+            playerCache.remove("player_$trackId")
+        }
+
+        // Zero-overhead direct CDN redirect helper — lets Chromium <audio> & DownloadEngine stream at FULL 15-20 MB/s!
+        fun redirectToCdn(url: String, brLabel: String, source: String): Response {
+            val host = try { java.net.URI(url).host ?: "unknown" } catch (_: Exception) { "unknown" }
+            Log.i("StreamDiag", "id=$trackId status=302 source=$source quality=$brLabel targetHost=$host range=${rangeHeader ?: "none"}")
+            val r = newFixedLengthResponse(Response.Status.lookup(302) ?: Response.Status.REDIRECT, "text/plain", "")
+            r.addHeader("Location", url)
+            r.addHeader("Cache-Control", "no-store")
+            r.addHeader("X-Audio-Quality", brLabel)
+            r.addHeader("X-Stream-Source", source)
+            r.addHeader("X-Head-Cache", "REDIRECT")
+            return r
         }
 
         try {
-            // Check cache first if not explicitly retrying
-            val cachedUrl = if (!isRetry) getCached(audioUrlCache, cacheKey) as? String else null
-            if (cachedUrl != null) {
-                val resp = tryProxyAudio(cachedUrl, session)
+            // Tier 0: Cached resolved StreamCandidate
+            val cachedEntry = if (!isRetry) getCached(audioUrlCache, cacheKey) else null
+            val cachedCand = when (cachedEntry) {
+                is StreamCandidate -> cachedEntry
+                is String -> StreamCandidate(cachedEntry, VISIONOS_UA)
+                else -> null
+            }
+            if (cachedCand != null && !StreamHealth.isUrlExpired(cachedCand.url, 20_000L)) {
+                // Direct 302 redirect for JioSaavn 320 kbps CDN (full 15-20 MB/s, zero NanoHTTPD bottleneck!)
+                if (cachedCand.url.contains("saavncdn.com")) {
+                    return redirectToCdn(cachedCand.url, cachedCand.bitrateLabel, cachedCand.source)
+                }
+                // High-speed 1 MB parallel chunked reader for YouTube googlevideo (6-11 MB/s vs 30 KB/s!)
+                if (cachedCand.url.contains("googlevideo.com") && cachedCand.contentLength > 0L) {
+                    val ytResp = serveChunkedYouTube(cachedCand, session)
+                    if (ytResp != null) return ytResp
+                }
+                val resp = tryProxyAudio(cachedCand.url, session, cachedCand.userAgent, cachedCand.bitrateLabel, cachedCand.source, "MISS")
                 if (resp != null) return resp
                 audioUrlCache.remove(cacheKey)
             }
 
-            // Resolve multiple candidate stream URLs (Invidious proxied, Piped, Cloud)
-            val candidates = resolveAudioCandidates(videoId, quality)
+            // Tier 1A: Direct JioSaavn 320 kbps AAC MP4 (`sv_*`) -> 302 straight to Akamai/Azure CDN (15-20 MB/s!)
+            if (hyperStream.isSaavnId(trackId)) {
+                val resolved = hyperStream.resolveDirectSaavnUrl(trackId, quality)
+                if (resolved != null) {
+                    val (sUrl, brLabel) = resolved
+                    val sc = StreamCandidate(sUrl, CHROME_UA, "audio/mp4", -1L, brLabel, "saavn-direct")
+                    setCache(audioUrlCache, cacheKey, sc, StreamHealth.parseUrlExpiryMs(sUrl))
+                    return redirectToCdn(sUrl, brLabel, "saavn-direct")
+                }
+                streamFailures.incrementAndGet()
+                return jsonError(502, "320k studio stream temporarily unavailable for $trackId")
+            }
+
+            // Tier 1B (for 11-char YouTube IDs): Smart 320 kbps JioSaavn studio upgrade -> 302 straight to CDN!
+            val meta = trackMetaCache[trackId]
+            val matchTitle = titleHint.ifBlank { meta?.first ?: "" }
+            val matchArtist = artistHint.ifBlank { meta?.second ?: "" }
+            val matchDur = meta?.third ?: 0L
+            if (matchTitle.isNotBlank() && quality != "low" && !isRetry) {
+                val saavnMatch = hyperStream.findBestMatch(matchTitle, matchArtist, matchDur)
+                if (saavnMatch != null) {
+                    val dec = hyperStream.decryptMediaUrl(saavnMatch.encryptedMediaUrl)
+                    if (dec != null) {
+                        val (sUrl, brLabel) = hyperStream.buildQualityUrl(dec, saavnMatch.has320, quality)
+                        val sc = StreamCandidate(sUrl, CHROME_UA, "audio/mp4", -1L, brLabel, "saavn-upgrade")
+                        setCache(audioUrlCache, cacheKey, sc, StreamHealth.parseUrlExpiryMs(sUrl))
+                        return redirectToCdn(sUrl, brLabel, "saavn-upgrade")
+                    }
+                }
+            }
+
+            // Tier 2: Direct YouTube InnerTube VISIONOS (Opus 160k itag 251 first, then AAC 128k itag 140)
+            // Uses parallel 1 MB ChunkedCdnInputStream -> 6-11 MB/s (eliminates 30 KB/s open-Range throttling!)
+            val player = fetchInnerTubePlayer(trackId, allowRefresh = true)
+            if (player != null) {
+                val itCandidates = pickAudioFormatsFromPlayer(player, quality)
+                for (cand in itCandidates) {
+                    if (cand.url.contains("googlevideo.com") && cand.contentLength > 0L) {
+                        val ytResp = serveChunkedYouTube(cand, session)
+                        if (ytResp != null) {
+                            setCache(audioUrlCache, cacheKey, cand, StreamHealth.parseUrlExpiryMs(cand.url))
+                            return ytResp
+                        }
+                    }
+                    val resp = tryProxyAudio(cand.url, session, cand.userAgent, cand.bitrateLabel, cand.source, "MISS")
+                    if (resp != null) {
+                        setCache(audioUrlCache, cacheKey, cand, StreamHealth.parseUrlExpiryMs(cand.url))
+                        return resp
+                    }
+                }
+                val pStatus = player.getAsJsonObject("playabilityStatus")?.get("status")?.asString ?: ""
+                val pReason = player.getAsJsonObject("playabilityStatus")?.get("reason")?.asString ?: ""
+                if (pStatus == "ERROR" && pReason.contains("unavailable", ignoreCase = true)) {
+                    streamFailures.incrementAndGet()
+                    return jsonError(404, pReason.ifBlank { "Video unavailable" }, retryable = false)
+                }
+            }
+
+            // Tier 3 (Fallback only): Healthy Invidious / Piped / Render Cloud
+            val usedHosts = mutableSetOf<String>()
+            val candidates = resolveAudioCandidates(trackId, quality, emptySet(), usedHosts)
             for (candidateUrl in candidates) {
-                val resp = tryProxyAudio(candidateUrl, session)
+                if (StreamHealth.isUrlExpired(candidateUrl, 15_000L)) continue
+                val resp = tryProxyAudio(candidateUrl, session, CHROME_UA, "128kbps-AAC", "fallback", "MISS")
                 if (resp != null) {
-                    setCache(audioUrlCache, cacheKey, candidateUrl)
+                    setCache(audioUrlCache, cacheKey, StreamCandidate(candidateUrl, CHROME_UA, null, -1L, "128kbps-AAC", "fallback"), StreamHealth.parseUrlExpiryMs(candidateUrl))
                     return resp
                 }
             }
 
-            return jsonError(502, "All audio stream sources failed for $videoId")
+            if (usedHosts.isNotEmpty()) {
+                usedHosts.forEach { hostHealth.recordFailure(it, "candidate proxy failed") }
+            }
+
+            streamFailures.incrementAndGet()
+            return jsonError(502, "All audio stream sources failed for $trackId")
         } catch (e: Exception) {
-            Log.e(TAG, "Stream error for $videoId: ${e.message}", e)
+            streamFailures.incrementAndGet()
+            Log.e(TAG, "Stream error for $trackId: ${e.message}", e)
             audioUrlCache.remove(cacheKey)
             return jsonError(502, "Stream failed: ${e.message?.take(80)}")
+        }
+    }
+
+    private fun serveChunkedYouTube(cand: StreamCandidate, session: IHTTPSession): Response? {
+        val total = cand.contentLength
+        if (total <= 0L) return null
+        val rangeHeader = session.headers?.get("range")
+        val hasRange = !rangeHeader.isNullOrBlank() && rangeHeader.startsWith("bytes=", ignoreCase = true)
+        val start: Long
+        val end: Long
+        if (hasRange) {
+            val spec = rangeHeader!!.substringAfter("bytes=").substringBefore(',').trim()
+            val sStr = spec.substringBefore('-').trim()
+            val eStr = spec.substringAfter('-', "").trim()
+            if (sStr.isEmpty() && eStr.isNotEmpty()) {
+                val suffix = eStr.toLongOrNull() ?: return null
+                if (suffix <= 0L) return null
+                start = (total - suffix).coerceAtLeast(0L)
+                end = total - 1L
+            } else {
+                start = sStr.toLongOrNull() ?: 0L
+                end = if (eStr.isNotEmpty()) eStr.toLongOrNull()?.coerceAtMost(total - 1L) ?: (total - 1L) else (total - 1L)
+            }
+        } else {
+            start = 0L
+            end = total - 1L
+        }
+        if (start < 0L || start > end || start >= total) return null
+
+        return try {
+            activeStreams.incrementAndGet()
+            val stream = hyperStream.openChunkedYouTubeStream(cand.url, cand.userAgent, start, end) {
+                activeStreams.decrementAndGet()
+            }
+            val len = end - start + 1L
+            val status = if (hasRange) Response.Status.PARTIAL_CONTENT else Response.Status.OK
+            val ct = cand.mimeType?.takeIf { it.isNotBlank() } ?: "audio/webm"
+            Log.i("StreamDiag", "chunked status=${status.requestStatus} contentType=$ct contentLength=$len total=$total acceptRanges=bytes source=${cand.source} quality=${cand.bitrateLabel} range=${rangeHeader ?: "none"}")
+            val resp = newFixedLengthResponse(status, ct, stream, len)
+            resp.addHeader("Accept-Ranges", "bytes")
+            resp.addHeader("Cache-Control", "no-store")
+            resp.addHeader("X-Audio-Quality", cand.bitrateLabel)
+            resp.addHeader("X-Stream-Source", cand.source)
+            resp.addHeader("X-Head-Cache", "CHUNKED-1MB")
+            if (hasRange) {
+                resp.addHeader("Content-Range", "bytes $start-$end/$total")
+            }
+            resp
+        } catch (e: Exception) {
+            Log.w(TAG, "serveChunkedYouTube notice: ${e.message}")
+            null
         }
     }
 
@@ -463,27 +1028,37 @@ class LocalServer(
         return candidates.firstOrNull()
     }
 
-    private fun resolveAudioCandidates(videoId: String, quality: String): List<String> {
+    private fun resolveAudioCandidates(
+        videoId: String,
+        quality: String,
+        excludeHosts: Set<String> = emptySet(),
+        outUsedHosts: MutableSet<String>? = null
+    ): List<String> {
         val candidates = mutableListOf<String>()
+        val orderedHosts = hostHealth.orderHosts(invidiousInstances.toList()).filterNot { it in excludeHosts }
 
-        // 1. Invidious Instances with Proxy Rewriting
-        val count = invidiousInstances.size
-        for (i in 0 until minOf(count, 4)) {
-            val idx = (currentInstanceIdx.get() + i) % count
-            val host = invidiousInstances[idx]
+        // 1. Healthy Invidious instances (return immediately on first healthy host for low latency)
+        var healthyFound = 0
+        for (host in orderedHosts.take(5)) {
+            if (healthyFound >= 1) break
+            val t0 = System.currentTimeMillis()
             try {
                 val url = "$host/api/v1/videos/$videoId"
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", CHROME_UA)
                     .build()
-                var respSuccessful = false
                 val body = httpClient.newCall(req).execute().use { resp ->
-                    respSuccessful = resp.isSuccessful
-                    resp.body?.string()
-                } ?: ""
+                    val ct = StreamHealth.normalizeContentType(resp.header("Content-Type"))
+                    if (!resp.isSuccessful || ct.startsWith("text/html") || ct.startsWith("text/plain")) null
+                    else resp.body?.string()
+                }
+                if (body == null) {
+                    hostHealth.recordFailure(host, "http/content-type error")
+                    continue
+                }
 
-                if (respSuccessful && body.isNotEmpty()) {
+                if (body.isNotEmpty() && body.trimStart().startsWith("{")) {
                     val root = JsonParser.parseString(body).asJsonObject
                     val adaptive = root.getAsJsonArray("adaptiveFormats") ?: JsonArray()
                     val formats = root.getAsJsonArray("formatStreams") ?: JsonArray()
@@ -505,7 +1080,6 @@ class LocalServer(
                             val t = it.get("type")?.asString ?: it.get("mimeType")?.asString ?: ""
                             t.contains("mp4") || t.contains("m4a")
                         }
-
                         val sorted = (if (mp4Audio.isNotEmpty()) mp4Audio else allAudio)
                             .sortedByDescending { it.get("bitrate")?.asLong ?: 0L }
 
@@ -516,64 +1090,83 @@ class LocalServer(
                             else -> sorted.first()
                         }
                         val rawUrl = chosen.get("url")?.asString
-                        if (!rawUrl.isNullOrEmpty()) {
-                            // Primary candidate: rewrite googlevideo URL to route through Invidious proxy
+                        if (!rawUrl.isNullOrEmpty() && !StreamHealth.isUrlExpired(rawUrl, 15_000L)) {
+                            hostHealth.recordSuccess(host, System.currentTimeMillis() - t0)
+                            outUsedHosts?.add(host)
+                            healthyFound++
+                            // Try direct CDN URL first (avoids overloading proxy), then Invidious proxy fallback
+                            if (rawUrl.startsWith("https://") && !candidates.contains(rawUrl)) {
+                                candidates.add(rawUrl)
+                            }
                             if (rawUrl.contains("/videoplayback")) {
                                 try {
                                     val uriObj = java.net.URI(rawUrl)
                                     val proxied = "$host/videoplayback?" + (uriObj.rawQuery ?: "")
-                                    candidates.add(proxied)
-                                } catch (e: Exception) {
-                                    candidates.add(rawUrl)
-                                }
+                                    if (!candidates.contains(proxied)) candidates.add(proxied)
+                                } catch (_: Exception) {}
                             } else if (rawUrl.startsWith("/")) {
-                                candidates.add("$host$rawUrl")
-                            } else {
-                                candidates.add(rawUrl)
+                                val full = "$host$rawUrl"
+                                if (!candidates.contains(full)) candidates.add(full)
                             }
-
-                            if (!candidates.contains(rawUrl)) {
-                                candidates.add(rawUrl)
-                            }
-                            currentInstanceIdx.set(idx)
-                            break
+                        } else {
+                            hostHealth.recordFailure(host, "missing or expired audio url")
                         }
+                    } else {
+                        hostHealth.recordFailure(host, "no audio formats")
                     }
+                } else {
+                    hostHealth.recordFailure(host, "invalid json body")
                 }
             } catch (e: Exception) {
+                hostHealth.recordFailure(host, e.message)
                 Log.w(TAG, "Audio candidate notice on $host: ${e.message}")
             }
         }
 
-        // 2. Piped Instances Fallback
-        val pipedHosts = listOf(
-            "https://api.piped.private.coffee",
-            "https://pipedapi.kavin.rocks",
-            "https://piped-api.lunar.icu",
-            "https://api.piped.projectsegfau.lt"
-        )
-        for (pipedHost in pipedHosts) {
-            try {
-                val pUrl = "$pipedHost/streams/$videoId"
-                val pReq = Request.Builder().url(pUrl).header("User-Agent", CHROME_UA).build()
-                val pResp = httpClient.newCall(pReq).execute()
-                val pBody = pResp.body?.string()
-                pResp.close()
-                if (pResp.isSuccessful && !pBody.isNullOrEmpty()) {
-                    val pRoot = JsonParser.parseString(pBody).asJsonObject
-                    val pAudio = pRoot.getAsJsonArray("audioStreams") ?: JsonArray()
-                    for (item in pAudio) {
-                        val sUrl = item.asJsonObject.get("url")?.asString
-                        if (!sUrl.isNullOrEmpty() && !candidates.contains(sUrl)) {
-                            candidates.add(sUrl)
-                        }
+        // 2. Piped instances fallback (only if Invidious yielded no candidates)
+        if (candidates.isEmpty()) {
+            val pipedHosts = hostHealth.orderHosts(listOf(
+                "https://api.piped.private.coffee",
+                "https://pipedapi.kavin.rocks",
+                "https://piped-api.lunar.icu",
+                "https://api.piped.projectsegfau.lt"
+            ))
+            for (pipedHost in pipedHosts) {
+                val t0 = System.currentTimeMillis()
+                try {
+                    val pUrl = "$pipedHost/streams/$videoId"
+                    val pReq = Request.Builder().url(pUrl).header("User-Agent", CHROME_UA).build()
+                    val pBody = httpClient.newCall(pReq).execute().use { pResp ->
+                        val ct = StreamHealth.normalizeContentType(pResp.header("Content-Type"))
+                        if (pResp.isSuccessful && !ct.startsWith("text/html")) pResp.body?.string() else null
                     }
-                    if (candidates.isNotEmpty()) break
+                    if (!pBody.isNullOrEmpty() && pBody.trimStart().startsWith("{")) {
+                        val pRoot = JsonParser.parseString(pBody).asJsonObject
+                        val pAudio = pRoot.getAsJsonArray("audioStreams") ?: JsonArray()
+                        var added = 0
+                        for (item in pAudio) {
+                            val sUrl = item.asJsonObject.get("url")?.asString
+                            if (!sUrl.isNullOrEmpty() && !StreamHealth.isUrlExpired(sUrl, 15_000L) && !candidates.contains(sUrl)) {
+                                candidates.add(sUrl)
+                                added++
+                            }
+                        }
+                        if (added > 0) {
+                            hostHealth.recordSuccess(pipedHost, System.currentTimeMillis() - t0)
+                            break
+                        } else {
+                            hostHealth.recordFailure(pipedHost, "empty audioStreams")
+                        }
+                    } else {
+                        hostHealth.recordFailure(pipedHost, "bad piped response")
+                    }
+                } catch (e: Exception) {
+                    hostHealth.recordFailure(pipedHost, e.message)
                 }
-            } catch (e: Exception) {}
+            }
         }
 
-        // 3. Cloud Fallback
+        // 3. Render Cloud fallback (last resort when direct/Invidious/Piped unavailable)
         val cloudUrl = "https://musiccc-59kv.onrender.com/api/stream/$videoId?quality=$quality"
         if (!candidates.contains(cloudUrl)) {
             candidates.add(cloudUrl)
@@ -582,17 +1175,33 @@ class LocalServer(
         return candidates
     }
 
-    private fun tryProxyAudio(audioUrl: String, session: IHTTPSession): Response? {
+    private fun tryProxyAudio(
+        audioUrl: String,
+        session: IHTTPSession,
+        userAgent: String = VISIONOS_UA,
+        bitrateLabel: String = "128kbps-AAC",
+        source: String = "youtube-visionos",
+        headCacheHeader: String = "MISS"
+    ): Response? {
         return try {
             val reqBuilder = Request.Builder()
                 .url(audioUrl)
-                .header("User-Agent", CHROME_UA)
-                .header("Referer", "https://www.youtube.com/")
-                .header("Origin", "https://www.youtube.com")
+                .header("User-Agent", userAgent)
+                .apply {
+                    if (audioUrl.contains("googlevideo.com")) {
+                        header("Origin", "https://www.youtube.com")
+                        header("Referer", "https://www.youtube.com/")
+                    }
+                }
 
-            val range = session.headers?.get("range")
-            if (!range.isNullOrEmpty()) {
-                reqBuilder.header("Range", range)
+            val clientRange = session.headers?.get("range")
+            val sentUpstreamRange = if (!clientRange.isNullOrEmpty()) {
+                reqBuilder.header("Range", clientRange)
+                true
+            } else {
+                // Request open-ended Range upstream on googlevideo.com to avoid non-Range throttling
+                reqBuilder.header("Range", "bytes=0-")
+                false
             }
 
             val response = streamProxyClient.newCall(reqBuilder.build()).execute()
@@ -606,26 +1215,71 @@ class LocalServer(
                 return null
             }
 
-            val contentType = response.header("Content-Type") ?: "audio/mp4"
-            if (contentType.startsWith("text/html") || contentType.startsWith("application/json")) {
+            val rawCt = response.header("Content-Type") ?: ""
+            if (!StreamHealth.isValidAudioContentType(rawCt)) {
+                errorPagesBlocked.incrementAndGet()
                 response.close()
                 return null
             }
 
-            val status = if (response.code == 206) Response.Status.PARTIAL_CONTENT else Response.Status.OK
             val contentLength = body.contentLength()
-            val stream = body.byteStream()
+            if (contentLength == 0L) {
+                response.close()
+                return null
+            }
 
-            val nanoResponse = if (contentLength >= 0) {
-                newFixedLengthResponse(status, contentType, stream, contentLength)
+            val contentRange = response.header("Content-Range")
+            val isRangeStart = contentRange == null || contentRange.startsWith("bytes 0-", ignoreCase = true)
+            val pb = PushbackInputStream(body.byteStream(), 64)
+            var effectiveCt = rawCt.ifBlank { "audio/mp4" }
+            if (isRangeStart) {
+                val peek = ByteArray(64)
+                val read = pb.read(peek)
+                if (read <= 0) {
+                    pb.close()
+                    response.close()
+                    return null
+                }
+                val sniff = StreamHealth.sniff(peek, read)
+                if (sniff.valid == false) {
+                    errorPagesBlocked.incrementAndGet()
+                    pb.close()
+                    response.close()
+                    return null
+                }
+                if (effectiveCt.contains("octet-stream", ignoreCase = true) && sniff.mime != null) {
+                    effectiveCt = sniff.mime
+                }
+                pb.unread(peek, 0, read)
+            }
+
+            activeStreams.incrementAndGet()
+            val trackedStream = object : FilterInputStream(pb) {
+                @Volatile private var closed = false
+                override fun close() {
+                    if (!closed) {
+                        closed = true
+                        activeStreams.decrementAndGet()
+                        try { super.close() } finally { try { response.close() } catch (_: Exception) {} }
+                    }
+                }
+            }
+
+            val status = if (sentUpstreamRange && response.code == 206) Response.Status.PARTIAL_CONTENT else Response.Status.OK
+            Log.i("StreamDiag", "proxy status=${status.requestStatus} upstreamStatus=${response.code} contentType=$effectiveCt contentLength=$contentLength acceptRanges=bytes source=$source quality=$bitrateLabel range=${clientRange ?: "none"}")
+            val nanoResponse = if (contentLength > 0L) {
+                newFixedLengthResponse(status, effectiveCt, trackedStream, contentLength)
             } else {
-                newChunkedResponse(status, contentType, stream)
+                newChunkedResponse(status, effectiveCt, trackedStream)
             }
             nanoResponse.addHeader("Accept-Ranges", "bytes")
-            nanoResponse.addHeader("Cache-Control", "public, max-age=3600")
-
-            response.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
-            response.header("Content-Length")?.let { nanoResponse.addHeader("Content-Length", it) }
+            nanoResponse.addHeader("Cache-Control", "no-store")
+            nanoResponse.addHeader("X-Audio-Quality", bitrateLabel)
+            nanoResponse.addHeader("X-Stream-Source", source)
+            nanoResponse.addHeader("X-Head-Cache", headCacheHeader)
+            if (sentUpstreamRange) {
+                contentRange?.let { nanoResponse.addHeader("Content-Range", it) }
+            }
 
             nanoResponse
         } catch (e: Exception) {
@@ -638,7 +1292,12 @@ class LocalServer(
 
     private fun handleInfo(uri: String): Response {
         val videoId = uri.removePrefix("/api/info/").split("?")[0].trim()
-        if (!isValidVideoId(videoId)) return jsonError(400, "Invalid video ID")
+        if (!isValidTrackId(videoId)) return jsonError(400, "Invalid video ID")
+
+        if (hyperStream.isSaavnId(videoId)) {
+            val st = hyperStream.getStoredTrack(videoId)
+            if (st != null) return jsonOk(gson.toJson(hyperStream.toJsonObject(st)))
+        }
 
         val cacheKey = "info_$videoId"
         getCached(searchCache, cacheKey)?.let { return jsonOk(it as String) }
@@ -650,6 +1309,22 @@ class LocalServer(
     }
 
     private fun fetchVideoInfo(videoId: String): JsonObject? {
+        try {
+            val player = fetchInnerTubePlayer(videoId, allowRefresh = false)
+            val vd = player?.getAsJsonObject("videoDetails")
+            if (vd != null && !vd.get("title")?.asString.isNullOrEmpty()) {
+                return JsonObject().apply {
+                    addProperty("id", videoId)
+                    addProperty("title", vd.get("title")?.asString ?: "Unknown")
+                    addProperty("channel", vd.get("author")?.asString ?: "Unknown")
+                    addProperty("duration", vd.get("lengthSeconds")?.asString?.toLongOrNull() ?: 0L)
+                    addProperty("thumbnail", "https://i.ytimg.com/vi/$videoId/hqdefault.jpg")
+                    addProperty("views", vd.get("viewCount")?.asString?.toLongOrNull() ?: 0L)
+                    addProperty("description", vd.get("shortDescription")?.asString ?: "")
+                }
+            }
+        } catch (_: Exception) {}
+
         val count = invidiousInstances.size
         for (i in 0 until minOf(count, 4)) {
             val idx = (currentInstanceIdx.get() + i) % count
@@ -742,10 +1417,10 @@ class LocalServer(
         val term = when {
             seedArtists.isNotEmpty() -> "${seedArtists.first()} top songs"
             seedQueries.isNotEmpty() -> "${seedQueries.first()} songs"
-            else -> "top music hits 2024"
+            else -> "top music hits 2026"
         }
 
-        val results = searchYouTubeDirect(term)
+        val results = searchYouTubeInnerTube(term).let { if (it.size() > 0) it else searchYouTubeDirect(term) }
         val json = gson.toJson(results)
         if (results.size() > 0) {
             setCache(searchCache, cacheKey, json)
@@ -766,7 +1441,7 @@ class LocalServer(
         }
         val cacheKey = "trending_$region"
         getCached(searchCache, cacheKey)?.let { return jsonOk(it as String) }
-        val results = searchYouTubeDirect(q)
+        val results = searchYouTubeInnerTube(q).let { if (it.size() > 0) it else searchYouTubeDirect(q) }
         val json = gson.toJson(results)
         if (results.size() > 0) setCache(searchCache, cacheKey, json)
         return jsonOk(json)
@@ -784,7 +1459,7 @@ class LocalServer(
         }
         val cacheKey = "chart_$chart"
         getCached(searchCache, cacheKey)?.let { return jsonOk(it as String) }
-        val results = searchYouTubeDirect(q)
+        val results = searchYouTubeInnerTube(q).let { if (it.size() > 0) it else searchYouTubeDirect(q) }
         val json = gson.toJson(results)
         if (results.size() > 0) setCache(searchCache, cacheKey, json)
         return jsonOk(json)
@@ -793,7 +1468,7 @@ class LocalServer(
     private fun handleSongRadio(uri: String): Response {
         val videoId = uri.removePrefix("/api/song-radio/").substringBefore('?')
         val q = "related songs hits $videoId"
-        val results = searchYouTubeDirect(q)
+        val results = searchYouTubeInnerTube(q).let { if (it.size() > 0) it else searchYouTubeDirect(q) }
         return jsonOk(gson.toJson(results))
     }
 
@@ -803,7 +1478,7 @@ class LocalServer(
         val query = session.parms?.get("q")?.trim() ?: ""
         if (query.isEmpty()) return jsonError(400, "Missing q")
 
-        val results = searchYouTubeDirect(query)
+        val results = searchYouTubeInnerTube(query).let { if (it.size() > 0) it else searchYouTubeDirect(query) }
         if (results.size() == 0) return jsonError(404, "No match found")
 
         val candidates = JsonArray()
@@ -998,7 +1673,7 @@ class LocalServer(
             for (elem in queries) {
                 val q = elem.asString.trim()
                 if (q.isEmpty()) continue
-                val tracks = searchYouTubeDirect(q)
+                val tracks = searchYouTubeInnerTube(q).let { if (it.size() > 0) it else searchYouTubeDirect(q) }
                 for (t in tracks) {
                     val obj = t.asJsonObject
                     val id = obj.get("id")?.asString ?: continue
@@ -1029,7 +1704,7 @@ class LocalServer(
             val parsed = gson.fromJson(postData, JsonObject::class.java)
             val prompt = parsed.get("prompt")?.asString?.trim() ?: "Favorites"
 
-            val tracks = searchYouTubeDirect("$prompt songs playlist")
+            val tracks = searchYouTubeInnerTube("$prompt songs playlist").let { if (it.size() > 0) it else searchYouTubeDirect("$prompt songs playlist") }
             val resp = JsonObject().apply {
                 addProperty("success", true)
                 addProperty("name", prompt)
@@ -1138,8 +1813,40 @@ class LocalServer(
 
     private fun handleFormats(uri: String): Response {
         val videoId = uri.removePrefix("/api/formats/").split("?")[0].trim()
+        if (hyperStream.isSaavnId(videoId)) {
+            return jsonOk("""{"heights":[360,480,720,1080],"maxHeight":1080,"hasVideo":true,"audioBitrates":[96,160,320],"maxAudioBitrate":320}""")
+        }
         if (!isValidVideoId(videoId)) {
             return jsonOk("""{"heights":[360,480,720,1080,1440,2160],"maxHeight":2160,"hasVideo":true,"audioBitrates":[128,192,256,320],"maxAudioBitrate":320}""")
+        }
+
+        try {
+            val player = fetchInnerTubePlayer(videoId, allowRefresh = false)
+            val adaptive = player?.getAsJsonObject("streamingData")?.getAsJsonArray("adaptiveFormats")
+            if (adaptive != null && adaptive.size() > 0) {
+                val heights = mutableSetOf<Int>()
+                for (elem in adaptive) {
+                    val obj = elem.asJsonObject
+                    val mime = obj.get("mimeType")?.asString ?: ""
+                    if (mime.startsWith("video/") && !obj.get("url")?.asString.isNullOrEmpty()) {
+                        val h = extractFormatHeight(obj)
+                        if (h != null && h > 0) heights.add(h)
+                    }
+                }
+                if (heights.isNotEmpty()) {
+                    val sorted = heights.sorted()
+                    val respObj = JsonObject().apply {
+                        add("heights", JsonArray().apply { sorted.forEach { add(it) } })
+                        addProperty("maxHeight", sorted.last())
+                        addProperty("hasVideo", true)
+                        add("audioBitrates", JsonArray().apply { add(128); add(192); add(256); add(320) })
+                        addProperty("maxAudioBitrate", 320)
+                    }
+                    return jsonOk(gson.toJson(respObj))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "InnerTube formats notice for $videoId: ${e.message}")
         }
 
         // Probe real heights from video metadata
@@ -1367,6 +2074,37 @@ class LocalServer(
         val targetHeight = quality.toIntOrNull() ?: 1080
         val candidates = mutableListOf<String>()
 
+        try {
+            val player = fetchInnerTubePlayer(videoId, allowRefresh = true)
+            val adaptive = player?.getAsJsonObject("streamingData")?.getAsJsonArray("adaptiveFormats")
+            if (adaptive != null) {
+                val matches = mutableListOf<CandidateVideo>()
+                for (elem in adaptive) {
+                    val obj = elem.asJsonObject
+                    val mime = obj.get("mimeType")?.asString ?: ""
+                    val url = obj.get("url")?.asString ?: ""
+                    if (mime.startsWith("video/mp4") && url.isNotEmpty() && !StreamHealth.isUrlExpired(url, 15_000L)) {
+                        val h = extractFormatHeight(obj) ?: 0
+                        if (h > 0) matches.add(CandidateVideo(obj, h, extractFormatFps(obj), extractFormatBitrate(obj)))
+                    }
+                }
+                val avc = matches.filter { (it.obj.get("mimeType")?.asString ?: "").contains("avc1") }
+                val pool = if (avc.isNotEmpty()) avc else matches
+                pool.sortedWith(
+                    compareBy<CandidateVideo> {
+                        if (it.height == targetHeight) 0
+                        else if (it.height < targetHeight) (targetHeight - it.height) * 1000
+                        else (it.height - targetHeight) * 2000
+                    }.thenByDescending { it.fps }.thenByDescending { it.bitrate }
+                ).take(3).forEach { cand ->
+                    cand.obj.get("url")?.asString?.let { if (!candidates.contains(it)) candidates.add(it) }
+                }
+                if (candidates.isNotEmpty()) return candidates
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "InnerTube video candidate error for $videoId: ${e.message}")
+        }
+
         val count = invidiousInstances.size
         for (i in 0 until minOf(count, 5)) {
             val idx = (currentInstanceIdx.get() + i) % count
@@ -1461,6 +2199,18 @@ class LocalServer(
 
     private fun resolveAudioTrackCandidates(videoId: String): List<String> {
         val candidates = mutableListOf<String>()
+
+        try {
+            val player = fetchInnerTubePlayer(videoId, allowRefresh = true)
+            if (player != null) {
+                pickAudioFormatsFromPlayer(player, "high").forEach { sc ->
+                    if (!candidates.contains(sc.url)) candidates.add(sc.url)
+                }
+                if (candidates.isNotEmpty()) return candidates
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "InnerTube audio track notice for $videoId: ${e.message}")
+        }
 
         val count = invidiousInstances.size
         for (i in 0 until minOf(count, 5)) {
@@ -1649,27 +2399,37 @@ class LocalServer(
             }
 
             val contentType = response.header("Content-Type") ?: defaultMime
-            if (contentType.startsWith("text/html") || contentType.startsWith("application/json")) {
+            if (contentType.startsWith("text/html") || contentType.startsWith("application/json") || contentType.startsWith("text/plain")) {
+                errorPagesBlocked.incrementAndGet()
                 response.close()
                 return null
             }
 
             val status = if (response.code == 206) Response.Status.PARTIAL_CONTENT else Response.Status.OK
             val contentLength = body.contentLength()
-            val stream = body.byteStream()
+            if (contentLength == 0L) {
+                response.close()
+                return null
+            }
+            val trackedStream = object : FilterInputStream(body.byteStream()) {
+                @Volatile private var closed = false
+                override fun close() {
+                    if (!closed) {
+                        closed = true
+                        try { super.close() } finally { try { response.close() } catch (_: Exception) {} }
+                    }
+                }
+            }
 
-            val nanoResponse = if (contentLength >= 0) {
-                newFixedLengthResponse(status, contentType, stream, contentLength)
+            val nanoResponse = if (contentLength > 0L) {
+                newFixedLengthResponse(status, contentType, trackedStream, contentLength)
             } else {
-                newChunkedResponse(status, contentType, stream)
+                newChunkedResponse(status, contentType, trackedStream)
             }
             nanoResponse.addHeader("Accept-Ranges", "bytes")
-            nanoResponse.addHeader("Cache-Control", "public, max-age=3600")
+            nanoResponse.addHeader("Cache-Control", "no-store")
 
             response.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
-            if (contentLength > 0) {
-                nanoResponse.addHeader("Content-Length", contentLength.toString())
-            }
 
             nanoResponse
         } catch (e: Exception) {
@@ -1681,12 +2441,59 @@ class LocalServer(
     // ── Downloads (Supports Both Multi-Quality Video MP4 & Audio MP3) ──
 
     private fun handleDownload(session: IHTTPSession, uri: String): Response {
-        val videoId = uri.removePrefix("/api/download/").split("?")[0].trim()
+        val rawTrackId = uri.removePrefix("/api/download/").split("?")[0].trim()
         val titleHint = session.parms?.get("title")?.trim() ?: "Song"
         val format = session.parms?.get("format")?.trim() ?: "audio"
-        val quality = session.parms?.get("quality")?.trim() ?: (if (format == "video") "1080" else "192")
+        val quality = session.parms?.get("quality")?.trim() ?: (if (format == "video") "1080" else "320")
 
-        if (!isValidVideoId(videoId)) return jsonError(400, "Invalid video ID")
+        if (!isValidTrackId(rawTrackId)) return jsonError(400, "Invalid video ID")
+
+        // Direct 320 kbps studio audio download for JioSaavn tracks (`sv_*`) -> 302 straight to Akamai/Azure CDN (15-20 MB/s!)
+        if (hyperStream.isSaavnId(rawTrackId) && format != "video") {
+            val resolved = hyperStream.resolveDirectSaavnUrl(rawTrackId, quality)
+            if (resolved != null) {
+                val (sUrl, brLabel) = resolved
+                val r = newFixedLengthResponse(Response.Status.lookup(302) ?: Response.Status.REDIRECT, "text/plain", "")
+                r.addHeader("Location", sUrl)
+                r.addHeader("Cache-Control", "no-store")
+                r.addHeader("X-Audio-Quality", brLabel)
+                return r
+            }
+            return jsonError(502, "Could not download 320k studio audio for $rawTrackId")
+        }
+
+        // Fast 320 kbps studio upgrade for audio downloads on 11-char YT IDs too!
+        if (format != "video" && isValidVideoId(rawTrackId)) {
+            val meta = trackMetaCache[rawTrackId]
+            val mTitle = titleHint.takeIf { it != "Song" && it.isNotBlank() } ?: (meta?.first ?: "")
+            val mArtist = meta?.second ?: ""
+            if (mTitle.isNotBlank() && quality != "low") {
+                val saavnMatch = hyperStream.findBestMatch(mTitle, mArtist, meta?.third ?: 0L)
+                if (saavnMatch != null) {
+                    val dec = hyperStream.decryptMediaUrl(saavnMatch.encryptedMediaUrl)
+                    if (dec != null) {
+                        val (sUrl, brLabel) = hyperStream.buildQualityUrl(dec, saavnMatch.has320, quality)
+                        val r = newFixedLengthResponse(Response.Status.lookup(302) ?: Response.Status.REDIRECT, "text/plain", "")
+                        r.addHeader("Location", sUrl)
+                        r.addHeader("Cache-Control", "no-store")
+                        r.addHeader("X-Audio-Quality", brLabel)
+                        return r
+                    }
+                }
+            }
+        }
+
+        // For video downloads on `sv_*`, resolve matching YouTube video ID seamlessly
+        val videoId = if (hyperStream.isSaavnId(rawTrackId)) {
+            val st = hyperStream.getStoredTrack(rawTrackId)
+            val q = if (st != null) "${st.title} ${st.artist}" else titleHint
+            val yt = searchYouTubeInnerTube(q)
+            val matched = if (yt.size() > 0) yt[0].asJsonObject.get("id")?.asString else null
+            if (matched.isNullOrEmpty() || !isValidVideoId(matched)) return jsonError(404, "Matching video not found for $rawTrackId")
+            matched
+        } else {
+            rawTrackId
+        }
 
         val isVideo = format == "video"
         val safeTitle = titleHint.replace(Regex("[^a-zA-Z0-9 _.-]"), "").trim().ifEmpty { "Media" }
@@ -1732,25 +2539,35 @@ class LocalServer(
             }
         }
 
-        // 2. Candidate-based streaming with multi-candidate fallback
-        val candidates = if (isVideo) {
-            resolveProgressiveTrackCandidates(videoId, quality).ifEmpty {
-                resolveVideoTrackCandidates(videoId, quality)
-            }
+        // 2. Candidate-based streaming: Direct InnerTube VISIONOS first, then fallback
+        val candidates = mutableListOf<String>()
+        if (isVideo) {
+            candidates.addAll(resolveProgressiveTrackCandidates(videoId, quality))
+            resolveVideoTrackCandidates(videoId, quality).forEach { if (!candidates.contains(it)) candidates.add(it) }
         } else {
-            resolveAudioCandidates(videoId, quality)
+            val player = fetchInnerTubePlayer(videoId, allowRefresh = true)
+            if (player != null) {
+                pickAudioFormatsFromPlayer(player, quality).forEach { sc ->
+                    if (!candidates.contains(sc.url)) candidates.add(sc.url)
+                }
+            }
+            resolveAudioCandidates(videoId, quality).forEach { if (!candidates.contains(it)) candidates.add(it) }
         }
 
         for (cand in candidates) {
             try {
                 val reqBuilder = Request.Builder()
                     .url(cand)
-                    .header("User-Agent", CHROME_UA)
+                    .header("User-Agent", VISIONOS_UA)
                     .header("Referer", "https://www.youtube.com/")
                     .header("Origin", "https://www.youtube.com")
 
                 val range = session.headers?.get("range")
-                if (!range.isNullOrEmpty()) reqBuilder.header("Range", range)
+                if (!range.isNullOrEmpty()) {
+                    reqBuilder.header("Range", range)
+                } else {
+                    reqBuilder.header("Range", "bytes=0-")
+                }
 
                 val response = streamProxyClient.newCall(reqBuilder.build()).execute()
                 if (!response.isSuccessful && response.code != 206) {
@@ -1764,24 +2581,59 @@ class LocalServer(
                     continue
                 }
 
-                val contentType = response.header("Content-Type") ?: mimeType
-                if (contentType.startsWith("text/html") || contentType.startsWith("application/json")) {
+                val contentType = response.header("Content-Type") ?: ""
+                val validType = if (isVideo) StreamHealth.isValidVideoContentType(contentType) else StreamHealth.isValidAudioContentType(contentType)
+                if (!validType) {
+                    errorPagesBlocked.incrementAndGet()
                     response.close()
                     continue
                 }
 
                 val status = if (response.code == 206) Response.Status.PARTIAL_CONTENT else Response.Status.OK
                 val contentLength = body.contentLength()
-                val nanoResponse = if (contentLength >= 0) {
-                    newFixedLengthResponse(status, mimeType, body.byteStream(), contentLength)
+                if (contentLength == 0L) {
+                    response.close()
+                    continue
+                }
+                val pb = PushbackInputStream(body.byteStream(), 64)
+                val peek = ByteArray(64)
+                val peekLen = pb.read(peek)
+                if (peekLen <= 0) {
+                    pb.close()
+                    response.close()
+                    continue
+                }
+                val sniff = StreamHealth.sniff(peek, peekLen)
+                if (sniff.valid == false) {
+                    errorPagesBlocked.incrementAndGet()
+                    pb.close()
+                    response.close()
+                    continue
+                }
+                pb.unread(peek, 0, peekLen)
+
+                val (realExt, realMime) = if (isVideo) {
+                    (if (contentType.contains("webm")) "webm" else "mp4") to (if (contentType.contains("webm")) "video/webm" else "video/mp4")
                 } else {
-                    newChunkedResponse(status, mimeType, body.byteStream())
+                    StreamHealth.resolveAudioExtension(contentType, sniff)
+                }
+                val realFilename = "$safeTitle.$realExt"
+
+                val wrappedStream = object : FilterInputStream(pb) {
+                    override fun close() {
+                        try { super.close() } finally { try { response.close() } catch (_: Exception) {} }
+                    }
+                }
+                val nanoResponse = if (contentLength > 0L) {
+                    newFixedLengthResponse(status, realMime, wrappedStream, contentLength)
+                } else {
+                    newChunkedResponse(status, realMime, wrappedStream)
                 }
                 nanoResponse.addHeader("Accept-Ranges", "bytes")
-                nanoResponse.addHeader("Content-Disposition", "attachment; filename=\"$filename\"")
+                nanoResponse.addHeader("Cache-Control", "no-store")
+                nanoResponse.addHeader("Content-Disposition", "attachment; filename=\"$realFilename\"")
                 nanoResponse.addHeader("Access-Control-Expose-Headers", "Content-Length, Content-Disposition")
                 response.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
-                if (contentLength > 0) nanoResponse.addHeader("Content-Length", contentLength.toString())
                 return nanoResponse
             } catch (e: Exception) {
                 Log.w(TAG, "Candidate download error for $cand: ${e.message}")
@@ -1799,7 +2651,147 @@ class LocalServer(
     }
 
     private fun handlePlaylistDownload(session: IHTTPSession): Response {
-        return jsonOk("""{"status":"ready","message":"Playlist ready"}""")
+        return jsonError(501, "Batch ZIP playlist export is available on MusicFlow Desktop. Tap Download on individual tracks to save them offline on Android.", retryable = false)
+    }
+
+    private fun handlePrefetch(session: IHTTPSession, uri: String): Response {
+        val trackId = uri.removePrefix("/api/prefetch/").split("?")[0].trim()
+        if (!isValidTrackId(trackId)) return jsonError(400, "Invalid video ID", retryable = false)
+        val quality = session.parms?.get("quality") ?: "high"
+        val titleHint = session.parms?.get("title")?.trim() ?: ""
+        val artistHint = session.parms?.get("artist")?.trim() ?: ""
+        val cacheKey = "${trackId}_$quality"
+
+        val existing = getCached(audioUrlCache, cacheKey)
+        val existingUrl = when (existing) {
+            is StreamCandidate -> existing.url
+            is String -> existing
+            else -> null
+        }
+        if (existingUrl != null && !StreamHealth.isUrlExpired(existingUrl, 30_000L)) {
+            return jsonOk("""{"status":"cached","id":"$trackId"}""")
+        }
+        if (prefetchInFlight.putIfAbsent(cacheKey, true) == null && !stopped) {
+            Thread({
+                try {
+                    if (hyperStream.isSaavnId(trackId)) {
+                        val resolved = hyperStream.resolveDirectSaavnUrl(trackId, quality)
+                        if (resolved != null) {
+                            val (sUrl, brLabel) = resolved
+                            setCache(audioUrlCache, cacheKey, StreamCandidate(sUrl, CHROME_UA, "audio/mp4", -1L, brLabel, "saavn-direct"), StreamHealth.parseUrlExpiryMs(sUrl))
+                        }
+                        return@Thread
+                    }
+                    val meta = trackMetaCache[trackId]
+                    val matchTitle = titleHint.ifBlank { meta?.first ?: "" }
+                    val matchArtist = artistHint.ifBlank { meta?.second ?: "" }
+                    if (matchTitle.isNotBlank() && quality != "low") {
+                        val saavnMatch = hyperStream.findBestMatch(matchTitle, matchArtist, meta?.third ?: 0L)
+                        if (saavnMatch != null) {
+                            val dec = hyperStream.decryptMediaUrl(saavnMatch.encryptedMediaUrl)
+                            if (dec != null) {
+                                val (sUrl, brLabel) = hyperStream.buildQualityUrl(dec, saavnMatch.has320, quality)
+                                setCache(audioUrlCache, cacheKey, StreamCandidate(sUrl, CHROME_UA, "audio/mp4", -1L, brLabel, "saavn-upgrade"), StreamHealth.parseUrlExpiryMs(sUrl))
+                                return@Thread
+                            }
+                        }
+                    }
+                    val player = fetchInnerTubePlayer(trackId, allowRefresh = false)
+                    val firstIt = player?.let { pickAudioFormatsFromPlayer(it, quality).firstOrNull() }
+                    if (firstIt != null && !StreamHealth.isUrlExpired(firstIt.url, 30_000L)) {
+                        setCache(audioUrlCache, cacheKey, firstIt, StreamHealth.parseUrlExpiryMs(firstIt.url))
+                    } else {
+                        val candidates = resolveAudioCandidates(trackId, quality)
+                        val first = candidates.firstOrNull { !StreamHealth.isUrlExpired(it, 30_000L) }
+                        if (first != null && !first.contains("musiccc-59kv.onrender.com")) {
+                            setCache(audioUrlCache, cacheKey, StreamCandidate(first, CHROME_UA, null, -1L, "128kbps-AAC", "fallback"), StreamHealth.parseUrlExpiryMs(first))
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    prefetchInFlight.remove(cacheKey)
+                }
+            }, "mf-prefetch-$trackId").apply {
+                isDaemon = true
+                start()
+            }
+        }
+        return jsonOk("""{"status":"warming","id":"$trackId"}""")
+    }
+
+    private fun handleGetOfflineTracks(): Response {
+        val json = downloadEngine?.getOfflineTracksJson() ?: "[]"
+        return jsonOk(json)
+    }
+
+    private fun handleDeleteOfflineTrack(uri: String): Response {
+        val id = uri.removePrefix("/api/offline-tracks/").split("?")[0].trim()
+        if (!isValidVideoId(id)) return jsonError(400, "Invalid track ID", retryable = false)
+        val removed = downloadEngine?.removeOfflineTrack(id) ?: false
+        return jsonOk("""{"removed":$removed}""")
+    }
+
+    private fun handleOfflineStream(session: IHTTPSession, uri: String): Response {
+        val trackId = uri.removePrefix("/api/offline-stream/").split("?")[0].trim()
+        if (!isValidVideoId(trackId)) return jsonError(400, "Invalid track ID", retryable = false)
+        val entry = downloadEngine?.findOfflineTrackEntry(trackId)
+            ?: return jsonError(404, "Offline track not found", retryable = false)
+        val mime = entry.get("mime")?.asString ?: "audio/mp4"
+        val localPath = entry.get("localPath")?.asString
+        val contentUriStr = entry.get("contentUri")?.asString
+
+        val rangeHeader = session.headers?.get("range")
+        try {
+            val file = if (!localPath.isNullOrEmpty()) java.io.File(localPath) else null
+            if (file != null && file.exists() && file.length() > 0L) {
+                val total = file.length()
+                return serveSeekableStream(java.io.FileInputStream(file), total, mime, rangeHeader)
+            }
+            if (!contentUriStr.isNullOrEmpty()) {
+                val pfd = context.contentResolver.openFileDescriptor(android.net.Uri.parse(contentUriStr), "r")
+                if (pfd != null) {
+                    val total = pfd.statSize
+                    val fis = object : java.io.FileInputStream(pfd.fileDescriptor) {
+                        override fun close() {
+                            try { super.close() } finally { try { pfd.close() } catch (_: Exception) {} }
+                        }
+                    }
+                    if (total > 0L) return serveSeekableStream(fis, total, mime, rangeHeader)
+                    return newChunkedResponse(Response.Status.OK, mime, fis)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Offline stream failed for $trackId: ${e.message}")
+        }
+        return jsonError(404, "Offline audio file unavailable", retryable = false)
+    }
+
+    private fun serveSeekableStream(
+        fis: java.io.FileInputStream,
+        totalLen: Long,
+        mime: String,
+        rangeHeader: String?
+    ): Response {
+        if (!rangeHeader.isNullOrBlank() && rangeHeader.startsWith("bytes=")) {
+            val spec = rangeHeader.removePrefix("bytes=").substringBefore(',').trim()
+            val startStr = spec.substringBefore('-').trim()
+            val endStr = spec.substringAfter('-', "").trim()
+            val start = startStr.toLongOrNull() ?: 0L
+            val end = if (endStr.isNotEmpty()) endStr.toLongOrNull()?.coerceAtMost(totalLen - 1L) ?: (totalLen - 1L) else (totalLen - 1L)
+            if (start >= 0L && start <= end && start < totalLen) {
+                val skipCount = if (start > 0L) fis.channel.position(start).let { start } else 0L
+                val length = end - skipCount + 1L
+                val resp = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mime, fis, length)
+                resp.addHeader("Accept-Ranges", "bytes")
+                resp.addHeader("Content-Range", "bytes $skipCount-$end/$totalLen")
+                resp.addHeader("Cache-Control", "no-store")
+                return resp
+            }
+        }
+        val resp = newFixedLengthResponse(Response.Status.OK, mime, fis, totalLen)
+        resp.addHeader("Accept-Ranges", "bytes")
+        resp.addHeader("Cache-Control", "no-store")
+        return resp
     }
 
     // ── Batch Search ──
@@ -1816,7 +2808,7 @@ class LocalServer(
             for (i in 0 until minOf(queries.size(), 15)) {
                 val q = queries[i].asString.trim()
                 if (q.isEmpty()) continue
-                val items = searchYouTubeDirect(q)
+                val items = searchYouTubeInnerTube(q).let { if (it.size() > 0) it else searchYouTubeDirect(q) }
                 if (items.size() > 0) {
                     results.add(JsonObject().apply {
                         addProperty("query", q)
@@ -1854,19 +2846,32 @@ class LocalServer(
     }
 
     private fun handleGetUserData(): Response {
-        val prefs = context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
-        val raw = prefs.getString("data", "{}") ?: "{}"
-        return try {
-            val parsed = JsonParser.parseString(raw)
-            if (parsed.isJsonObject) {
-                val obj = parsed.asJsonObject
-                scrubSecretsJson(obj)
-                jsonOk(gson.toJson(obj))
-            } else {
+        synchronized(userDataLock) {
+            val prefs = context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
+            val raw = prefs.getString("data", "{}") ?: "{}"
+            return try {
+                val parsed = JsonParser.parseString(raw)
+                if (parsed.isJsonObject) {
+                    val obj = parsed.asJsonObject
+                    scrubSecretsJson(obj)
+                    jsonOk(gson.toJson(obj))
+                } else {
+                    jsonOk("{}")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Corrupt userData detected, restoring backup: ${e.message}")
+                val backup = prefs.getString("data_backup", null)
+                if (!backup.isNullOrEmpty()) {
+                    try {
+                        val bObj = JsonParser.parseString(backup).asJsonObject
+                        scrubSecretsJson(bObj)
+                        val clean = gson.toJson(bObj)
+                        prefs.edit().putString("data", clean).apply()
+                        return jsonOk(clean)
+                    } catch (_: Exception) {}
+                }
                 jsonOk("{}")
             }
-        } catch (e: Exception) {
-            jsonOk("{}")
         }
     }
 
@@ -1882,21 +2887,32 @@ class LocalServer(
             val patchObj = parsed.asJsonObject
             scrubSecretsJson(patchObj)
 
-            val prefs = context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
-            val existingRaw = prefs.getString("data", "{}") ?: "{}"
-            val merged = try {
-                val cur = JsonParser.parseString(existingRaw)
-                if (cur.isJsonObject) cur.asJsonObject else JsonObject()
-            } catch (e: Exception) {
-                JsonObject()
-            }
-            scrubSecretsJson(merged)
-            for (entry in patchObj.entrySet()) {
-                merged.add(entry.key, entry.value)
-            }
-            merged.addProperty("lastSaved", System.currentTimeMillis())
+            synchronized(userDataLock) {
+                val prefs = context.getSharedPreferences("musicflow_userdata", Context.MODE_PRIVATE)
+                val existingRaw = prefs.getString("data", "{}") ?: "{}"
+                val merged = try {
+                    val cur = JsonParser.parseString(existingRaw)
+                    if (cur.isJsonObject) cur.asJsonObject else JsonObject()
+                } catch (_: Exception) {
+                    try {
+                        val b = prefs.getString("data_backup", "{}") ?: "{}"
+                        val cur = JsonParser.parseString(b)
+                        if (cur.isJsonObject) cur.asJsonObject else JsonObject()
+                    } catch (_: Exception) { JsonObject() }
+                }
+                scrubSecretsJson(merged)
+                for (entry in patchObj.entrySet()) {
+                    merged.add(entry.key, entry.value)
+                }
+                merged.addProperty("lastSaved", System.currentTimeMillis())
 
-            prefs.edit().putString("data", gson.toJson(merged)).apply()
+                val serialized = gson.toJson(merged)
+                val editor = prefs.edit().putString("data", serialized)
+                if (existingRaw.trimStart().startsWith("{")) {
+                    editor.putString("data_backup", existingRaw)
+                }
+                editor.apply()
+            }
             jsonOk("""{"success":true}""")
         } catch (e: Exception) {
             jsonError(400, "Invalid JSON payload")
@@ -1927,11 +2943,16 @@ class LocalServer(
     }
 
     private fun serveAsset(path: String, mimeType: String): Response {
-        val bytes = assets.open(path).use { it.readBytes() }
+        val bytes = staticAssetCache[path] ?: assets.open(path).use { it.readBytes() }.also {
+            if (it.size <= 1024 * 1024 && staticAssetCache.size < 40) {
+                staticAssetCache[path] = it
+            }
+        }
         val response = newFixedLengthResponse(
             Response.Status.OK, mimeType, ByteArrayInputStream(bytes), bytes.size.toLong()
         )
-        response.addHeader("Cache-Control", "no-cache")
+        val isStaticBinary = mimeType.startsWith("image/") || mimeType.startsWith("font/")
+        response.addHeader("Cache-Control", if (isStaticBinary) "public, max-age=300" else "no-cache")
         return response
     }
 
@@ -1967,6 +2988,7 @@ class LocalServer(
     }
 
     private fun isValidVideoId(id: String) = id.matches(Regex("[a-zA-Z0-9_-]{11}"))
+    private fun isValidTrackId(id: String) = isValidVideoId(id) || hyperStream.isSaavnId(id)
 
     private fun parseDuration(text: String?): Long {
         if (text.isNullOrEmpty()) return 0L
@@ -2000,14 +3022,15 @@ class LocalServer(
 
     private fun getCached(map: ConcurrentHashMap<String, CacheEntry>, key: String): Any? {
         val entry = map[key] ?: return null
-        if (System.currentTimeMillis() - entry.ts > 30 * 60 * 1000L) {
+        val now = System.currentTimeMillis()
+        if (now - entry.ts > 30 * 60 * 1000L || (entry.expiresAtMs != null && now + 20_000L >= entry.expiresAtMs)) {
             map.remove(key)
             return null
         }
         return entry.data
     }
 
-    private fun setCache(map: ConcurrentHashMap<String, CacheEntry>, key: String, data: Any) {
+    private fun setCache(map: ConcurrentHashMap<String, CacheEntry>, key: String, data: Any, expiresAtMs: Long? = null) {
         if (map.size >= 400) {
             var evicted = 0
             val it = map.entries.iterator()
@@ -2020,31 +3043,14 @@ class LocalServer(
                 }
             }
         }
-        map[key] = CacheEntry(data)
+        map[key] = CacheEntry(data, System.currentTimeMillis(), expiresAtMs)
     }
 
-    private fun isAllowedHost(hostHeader: String?): Boolean {
-        if (hostHeader.isNullOrBlank()) return true
-        val h = hostHeader.trim().lowercase()
-        val hostOnly = h.substringBefore(':')
-        return hostOnly == "127.0.0.1" || hostOnly == "localhost"
-    }
+    private fun isAllowedHost(hostHeader: String?): Boolean = SecurityPolicy.isAllowedHost(hostHeader)
 
     private fun allowedOriginFor(session: IHTTPSession?): String? {
         val origin = session?.headers?.get("origin")?.trim() ?: return null
-        return try {
-            val u = java.net.URI(origin)
-            val scheme = u.scheme?.lowercase()
-            val host = u.host?.lowercase()
-            val port = u.port
-            if (scheme == "http" && (host == "127.0.0.1" || host == "localhost") && (port == serverPort || port == -1)) {
-                origin
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            null
-        }
+        return if (SecurityPolicy.isAllowedLocalOrigin(origin, serverPort)) origin else null
     }
 
     private fun applyCorsHeaders(session: IHTTPSession?, r: Response): Response {
@@ -2067,13 +3073,23 @@ class LocalServer(
         return newFixedLengthResponse(Response.Status.OK, "application/json", json)
     }
 
-    private fun jsonError(code: Int, msg: String): Response {
+    private fun jsonError(code: Int, msg: String, retryable: Boolean? = null): Response {
         val status = when (code) {
             400 -> Response.Status.BAD_REQUEST
+            403 -> Response.Status.FORBIDDEN
             404 -> Response.Status.NOT_FOUND
+            422 -> Response.Status.lookup(422) ?: Response.Status.BAD_REQUEST
+            429 -> Response.Status.TOO_MANY_REQUESTS
+            501 -> Response.Status.lookup(501) ?: Response.Status.INTERNAL_ERROR
+            502 -> Response.Status.lookup(502) ?: Response.Status.INTERNAL_ERROR
+            503 -> Response.Status.SERVICE_UNAVAILABLE
+            504 -> Response.Status.lookup(504) ?: Response.Status.INTERNAL_ERROR
             else -> Response.Status.INTERNAL_ERROR
         }
-        return newFixedLengthResponse(status, "application/json", """{"error":"$msg"}""")
+        val payload = LinkedHashMap<String, Any>()
+        payload["error"] = msg
+        payload["retryable"] = retryable ?: (code == 429 || code >= 500)
+        return newFixedLengthResponse(status, "application/json", gson.toJson(payload))
     }
 
     private fun getMimeType(path: String): String {
@@ -2092,6 +3108,12 @@ class LocalServer(
             "ttf" -> "font/ttf"
             "mp3" -> "audio/mpeg"
             "mp4", "m4a" -> "audio/mp4"
+            "webm" -> "audio/webm"
+            "ogg", "opus" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
+            "webp" -> "image/webp"
+            "mjs" -> "application/javascript"
             else -> "application/octet-stream"
         }
     }

@@ -3,49 +3,48 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="false"
-    android:background="#0B0E14">
+    android:background="#09090B">
 
     <!-- Main WebView -->
     <WebView
         android:id="@+id/webView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#0B0E14" />
+        android:background="#09090B" />
 
     <!-- Offline / No Network Screen -->
     <LinearLayout
         android:id="@+id/offlineView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#0B0E14"
+        android:background="#09090B"
         android:gravity="center"
         android:orientation="vertical"
         android:padding="32dp"
         android:visibility="gone">
 
-        <!-- Music icon -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🎵"
-            android:textSize="64sp"
-            android:layout_marginBottom="24dp" />
+        <ImageView
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:src="@drawable/splash_logo"
+            android:contentDescription="MusicFlow"
+            android:layout_marginBottom="28dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="No Internet Connection"
-            android:textColor="#FFFFFF"
+            android:textColor="#F7F7F8"
             android:textSize="22sp"
             android:textStyle="bold"
             android:fontFamily="sans-serif-medium"
-            android:layout_marginBottom="8dp" />
+            android:layout_marginBottom="10dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Turn on mobile data or Wi-Fi to start listening"
-            android:textColor="#8B95A5"
+            android:text="Turn on mobile data or Wi-Fi to resume streaming your music"
+            android:textColor="#9E9EA7"
             android:textSize="15sp"
             android:gravity="center"
             android:layout_marginBottom="32dp" />
@@ -55,7 +54,7 @@
             android:layout_width="220dp"
             android:layout_height="52dp"
             android:text="Try Again"
-            android:textColor="#0B0E14"
+            android:textColor="#09090B"
             android:textSize="16sp"
             android:textStyle="bold"
             android:textAllCaps="false"

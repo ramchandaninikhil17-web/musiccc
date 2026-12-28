@@ -126,7 +126,7 @@ const undoButtons = [];
 // suite can assert the *markup and dispatch*, which is what it owns.
 const playCountStub = {};
 const dislikedStub = {};
-const calls = { dislike: [], playnext: [] };
+const calls = { dislike: [], playnext: [], menu: [] };
 const toastContainer = { appendChild() {} };
 let fakeNow = 1_000_000;
 // Most tests are not about the guard, so advance past it by default.
@@ -157,6 +157,7 @@ const sandbox = {
   openAddToPlaylist: () => {}, downloadSong: () => {},
   toggleDislike: (s) => calls.dislike.push(s && s.title),
   playNextInQueue: (s) => calls.playnext.push(s && s.title),
+  openTrackMenu: (_e, s, ctx) => calls.menu.push({ title: s && s.title, removable: !!(ctx && ctx.removable), index: ctx && ctx.index }),
   document: {
     createElement: (tag) => {
       let _text = '';
@@ -211,22 +212,34 @@ const setup = (songs) => {
 /* ---------- rendering ------------------------------------------------- */
 console.log('\nRendering');
 setup([song('a'.repeat(11), 'Alpha'), song('b'.repeat(11), 'Beta'), song('c'.repeat(11), 'Gamma')]);
-check('a remove button is rendered on every card',
-  (grid.innerHTML.match(/data-action="removepl"/g) || []).length === 3,
-  (grid.innerHTML.match(/data-action="removepl"/g) || []).length);
+check('each card renders only 2 inline buttons (like + more)',
+  (grid.innerHTML.match(/data-action="like"/g) || []).length === 3 &&
+  (grid.innerHTML.match(/data-action="more"/g) || []).length === 3 &&
+  !/data-action="removepl"/.test(grid.innerHTML),
+  grid.innerHTML.slice(0, 120));
 check('song count shown in the header', els.activePlaylistCount.textContent === '3 songs',
   els.activePlaylistCount.textContent);
 check('library card count kept in sync', pcCounts.pl_1.textContent === '3 songs',
   pcCounts.pl_1 && pcCounts.pl_1.textContent);
 
-// The remove button must not leak into other grids.
+// Clicking ⋮ in playlist view passes removable:true and card index to bottom sheet.
+calls.menu.length = 0;
+grid.cards[1].fire('more');
+check('more button opens bottom sheet with removable:true inside playlist',
+  calls.menu.length === 1 && calls.menu[0].title === 'Beta' && calls.menu[0].removable === true && calls.menu[0].index === 1,
+  JSON.stringify(calls.menu));
+
+// Outside playlist view, removable must be false.
 const other = makeGrid();
 fns.renderRecommendationCards(other, [song('d'.repeat(11), 'Delta')]);
-check('remove button absent outside the playlist view',
-  !/data-action="removepl"/.test(other.innerHTML));
+calls.menu.length = 0;
+other.cards[0].fire('more');
+check('more button passes removable:false outside the playlist view',
+  calls.menu.length === 1 && calls.menu[0].removable === false,
+  JSON.stringify(calls.menu));
 
-/* ---------- new card affordances -------------------------------------- */
-console.log('\nCard affordances (play count, dislike, play next)');
+/* ---------- card action routing (inline + sheet fallback) ------------- */
+console.log('\nCard affordances (clean 2-button card + action dispatch)');
 const pcId = 'p'.repeat(11);
 const dlId = 'q'.repeat(11);
 playCountStub[pcId] = 4;
@@ -234,28 +247,14 @@ playCountStub[dlId] = 1;
 dislikedStub[dlId] = true;
 const affGrid = makeGrid();
 fns.renderRecommendationCards(affGrid, [song(pcId, 'Played Four'), song(dlId, 'Hated One')]);
-check('play count badge rendered for a played track',
-  /class="card-playcount"[^>]*>4×</.test(affGrid.innerHTML),
-  (/class="card-playcount"[^>]*>[^<]*</.exec(affGrid.innerHTML) || [])[0]);
-check('play count title is pluralised', /Played 4 times/.test(affGrid.innerHTML));
-check('single play reads "1 time", not "1 times"',
-  /Played 1 time"/.test(affGrid.innerHTML) && !/Played 1 times/.test(affGrid.innerHTML));
-const unplayed = makeGrid();
-fns.renderRecommendationCards(unplayed, [song('r'.repeat(11), 'Never Played')]);
-check('unplayed track shows no badge text and no title',
-  /class="card-playcount" title="">\s*</.test(unplayed.innerHTML.replace(/\n/g, '')),
-  (/class="card-playcount"[^>]*>[^<]*</.exec(unplayed.innerHTML) || [])[0]);
-check('dislike button reflects stored dislike state',
-  (affGrid.innerHTML.match(/card-action-btn disliked" data-action="dislike"/g) || []).length === 1,
-  (affGrid.innerHTML.match(/card-action-btn[^"]*" data-action="dislike"/g) || []).join(' | '));
-check('every card offers dislike and play next',
-  (affGrid.innerHTML.match(/data-action="dislike"/g) || []).length === 2 &&
-  (affGrid.innerHTML.match(/data-action="playnext"/g) || []).length === 2);
+check('card keeps exactly 2 inline action buttons (no wrapping 6-button clutter)',
+  (affGrid.innerHTML.match(/class="card-action-btn\b/g) || []).length === 4,
+  (affGrid.innerHTML.match(/class="card-action-btn\b/g) || []).length);
 affGrid.cards[1].fire('dislike');
-check('dislike click routes to toggleDislike with the clicked song',
+check('dislike action routes to toggleDislike with the clicked song',
   JSON.stringify(calls.dislike) === JSON.stringify(['Hated One']), JSON.stringify(calls.dislike));
 affGrid.cards[0].fire('playnext');
-check('play next click routes to playNextInQueue with the clicked song',
+check('play next action routes to playNextInQueue with the clicked song',
   JSON.stringify(calls.playnext) === JSON.stringify(['Played Four']), JSON.stringify(calls.playnext));
 // A card click that lands on no button must still play, not fall through to an action.
 affGrid.cards[0].fire(null);

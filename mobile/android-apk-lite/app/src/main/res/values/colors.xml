@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="mf_bg">#0B0A08</color>
-    <color name="mf_bg_surface">#16140F</color>
-    <color name="mf_accent">#1F3D2B</color>
-    <color name="mf_accent_light">#B8892D</color>
-    <color name="mf_text_primary">#F3EBD8</color>
-    <color name="mf_text_secondary">#B8AE9B</color>
-    <color name="mf_error">#C93A2F</color>
-    <color name="mf_splash_bg">#0B0A08</color>
+    <color name="mf_bg">#09090B</color>
+    <color name="mf_bg_surface">#121216</color>
+    <color name="mf_icon_bg">#181A1E</color>
+    <color name="mf_accent">#D4AF37</color>
+    <color name="mf_accent_light">#F0CF65</color>
+    <color name="mf_text_primary">#F7F7F8</color>
+    <color name="mf_text_secondary">#9E9EA7</color>
+    <color name="mf_error">#EF4444</color>
+    <color name="mf_splash_bg">#09090B</color>
 </resources>

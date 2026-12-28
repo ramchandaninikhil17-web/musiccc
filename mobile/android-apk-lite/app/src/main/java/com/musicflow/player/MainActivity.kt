@@ -15,6 +15,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -102,6 +106,12 @@ class MainActivity : AppCompatActivity() {
     private var isAlwaysListeningMode = false
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val artworkExecutor = Executors.newSingleThreadExecutor()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private var downloadEngine: DownloadEngine? = null
+    private var commandReceiverRegistered = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var lastPaletteUrl = ""
 
     // File picker launcher using modern Activity Result API
     private val filePickerLauncher = registerForActivityResult(
@@ -136,9 +146,8 @@ class MainActivity : AppCompatActivity() {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.parseColor("#0B0E14")
-        window.navigationBarColor = Color.parseColor("#0B0E14")
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.statusBarColor = Color.parseColor("#09090B")
+        window.navigationBarColor = Color.parseColor("#09090B")
         window.setFlags(
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
@@ -167,7 +176,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupWebView()
+        setupBackNavigation()
         initTextToSpeech()
+        downloadEngine = DownloadEngine(applicationContext, LOCAL_PORT) { payload ->
+            val safeJson = payload.toString()
+            runOnUiThread {
+                if (!isDestroyed) {
+                    webView.evaluateJavascript("if(typeof window.onNativeDownloadUpdate==='function'){window.onNativeDownloadUpdate($safeJson);}", null)
+                }
+            }
+        }
+        registerCommandReceiver()
+        registerNetworkCallback()
         retryButton.setOnClickListener { startServerAndLoad() }
         requestAppPermissions()
 
@@ -186,26 +206,130 @@ class MainActivity : AppCompatActivity() {
         offlineView.visibility = View.GONE
         webView.visibility = View.VISIBLE
 
+        if (executor.isShutdown) return
         executor.execute {
             try {
-                localServer?.stop()
-                localServer = LocalServer(this@MainActivity, LOCAL_PORT)
-                localServer?.start()
-                Log.i(TAG, "Standalone on-device server running on port $LOCAL_PORT")
+                if (localServer == null || localServer?.isAlive != true) {
+                    try { localServer?.stop() } catch (_: Exception) {}
+                    var started = false
+                    var lastErr: Exception? = null
+                    for (attempt in 1..3) {
+                        try {
+                            val srv = LocalServer(this@MainActivity, LOCAL_PORT)
+                            srv.downloadEngine = downloadEngine
+                            srv.start()
+                            localServer = srv
+                            started = true
+                            break
+                        } catch (bindEx: Exception) {
+                            lastErr = bindEx
+                            Log.w(TAG, "LocalServer bind attempt $attempt failed: ${bindEx.message}")
+                            Thread.sleep(300L * attempt)
+                        }
+                    }
+                    if (!started) throw (lastErr ?: IllegalStateException("Could not start local server"))
+                }
 
-                Thread.sleep(250)
+                // Wait for real /api/health readiness instead of blind sleep
+                val ready = waitForLocalServerReady(3500L)
+                Log.i(TAG, "Standalone on-device server ready=$ready on port $LOCAL_PORT")
 
                 runOnUiThread {
-                    webView.loadUrl(LOCAL_URL)
+                    if (!isDestroyed) webView.loadUrl(LOCAL_URL)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start local server: ${e.message}", e)
                 runOnUiThread {
-                    Toast.makeText(this, "Server start error: ${e.message}", Toast.LENGTH_LONG).show()
-                    showOffline()
+                    if (!isDestroyed) {
+                        Toast.makeText(this, "Server start error: ${e.message}", Toast.LENGTH_LONG).show()
+                        showOffline()
+                    }
                 }
             }
         }
+    }
+
+    private fun waitForLocalServerReady(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            var conn: java.net.HttpURLConnection? = null
+            try {
+                conn = (URL("$LOCAL_URL/api/health").openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 400
+                    readTimeout = 400
+                }
+                if (conn.responseCode == 200) return true
+            } catch (_: Exception) {
+            } finally {
+                conn?.disconnect()
+            }
+            try { Thread.sleep(80L) } catch (_: InterruptedException) { break }
+        }
+        return false
+    }
+
+    private fun registerCommandReceiver() {
+        if (commandReceiverRegistered) return
+        try {
+            val cmdFilter = IntentFilter("com.musicflow.player.WEBVIEW_COMMAND")
+            ContextCompat.registerReceiver(this, webViewCommandReceiver, cmdFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            commandReceiverRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Command receiver register notice: ${e.message}")
+        }
+    }
+
+    private fun unregisterCommandReceiver() {
+        if (!commandReceiverRegistered) return
+        try { unregisterReceiver(webViewCommandReceiver) } catch (_: Exception) {}
+        commandReceiverRegistered = false
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    localServer?.onNetworkChanged()
+                    runOnUiThread {
+                        if (!isDestroyed) {
+                            webView.evaluateJavascript("if(window.PlaybackController){window.PlaybackController.onNetworkChange(true);}", null)
+                        }
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    val stillOnline = try {
+                        val active = cm.activeNetwork
+                        val caps = active?.let { cm.getNetworkCapabilities(it) }
+                        caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                    } catch (_: Exception) { false }
+                    if (!stillOnline) {
+                        runOnUiThread {
+                            if (!isDestroyed) {
+                                webView.evaluateJavascript("if(window.PlaybackController){window.PlaybackController.onNetworkChange(false);}", null)
+                            }
+                        }
+                    }
+                }
+            }
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, cb)
+            networkCallback = cb
+        } catch (e: Exception) {
+            Log.w(TAG, "NetworkCallback notice: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val cb = networkCallback ?: return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {}
+        networkCallback = null
     }
 
     // ── WebView Setup ──
@@ -261,11 +385,7 @@ class MainActivity : AppCompatActivity() {
                 perms.add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            perms.add(Manifest.permission.RECORD_AUDIO)
-        }
+        // RECORD_AUDIO is requested on-demand when the user taps Voice Assistant
         if (perms.isNotEmpty()) {
             ActivityCompat.requestPermissions(
                 this,
@@ -278,35 +398,55 @@ class MainActivity : AppCompatActivity() {
     // ── Dynamic Dominant-Color Extraction (Album Art → Palette) ──
 
     private fun extractDominantColor(artworkUrl: String) {
-        if (artworkUrl.isEmpty()) return
-        executor.execute {
+        val safeUrl = SecurityPolicy.resolveSafeArtworkUrl(artworkUrl, LOCAL_PORT) ?: return
+        if (safeUrl == lastPaletteUrl || artworkExecutor.isShutdown) return
+        lastPaletteUrl = safeUrl
+        artworkExecutor.execute {
+            var conn: java.net.HttpURLConnection? = null
             try {
-                val resolvedUrl = if (artworkUrl.startsWith("//")) "https:$artworkUrl"
-                else if (artworkUrl.startsWith("/")) "http://127.0.0.1:$LOCAL_PORT$artworkUrl"
-                else artworkUrl
-                val stream = URL(resolvedUrl).openStream()
-                val bitmap = BitmapFactory.decodeStream(stream)
-                stream.close()
+                conn = (URL(safeUrl).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    instanceFollowRedirects = true
+                }
+                if (conn.responseCode !in 200..299) return@execute
+                val bytes = conn.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > 2 * 1024 * 1024) return@use null
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                } ?: return@execute
+                if (safeUrl != lastPaletteUrl || bytes.isEmpty()) return@execute
 
-                if (bitmap != null) {
-                    Palette.from(bitmap).generate { palette ->
-                        val vibrant = palette?.vibrantSwatch ?: palette?.dominantSwatch
-                        if (vibrant != null) {
-                            val colorHex = String.format("#%06X", (0xFFFFFF and vibrant.rgb))
-                            runOnUiThread {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = SecurityPolicy.calculateInSampleSize(bounds.outWidth, bounds.outHeight, 256)
+                }
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@execute
+                Palette.from(bitmap).generate { palette ->
+                    val vibrant = palette?.vibrantSwatch ?: palette?.dominantSwatch
+                    val darkMuted = palette?.darkMutedSwatch ?: palette?.mutedSwatch
+                    if (vibrant != null && safeUrl == lastPaletteUrl && !isDestroyed) {
+                        val colorHex = String.format("#%06X", (0xFFFFFF and vibrant.rgb))
+                        val darkHex = String.format("#%06X", (0xFFFFFF and (darkMuted?.rgb ?: vibrant.rgb)))
+                        runOnUiThread {
+                            if (!isDestroyed) {
                                 webView.evaluateJavascript(
                                     """
                                     (function() {
                                         if (document.documentElement) {
                                             document.documentElement.style.setProperty('--dominant-color', '$colorHex');
-                                        }
-                                        var glow = document.getElementById('sfpArtGlow');
-                                        if (glow) {
-                                            glow.style.background = 'radial-gradient(circle, $colorHex 0%, transparent 70%)';
-                                        }
-                                        var fullPlayer = document.getElementById('spotifyFullscreenPlayer');
-                                        if (fullPlayer) {
-                                            fullPlayer.style.background = 'linear-gradient(180deg, ${colorHex}44 0%, #0B0E14 65%)';
+                                            document.documentElement.style.setProperty('--art-primary', '$colorHex');
+                                            document.documentElement.style.setProperty('--art-secondary', '$darkHex');
+                                            document.documentElement.style.setProperty('--art-accent', '$colorHex');
                                         }
                                     })();
                                     """.trimIndent(),
@@ -318,6 +458,8 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Palette extract notice: ${e.message}")
+            } finally {
+                conn?.disconnect()
             }
         }
     }
@@ -480,6 +622,38 @@ class MainActivity : AppCompatActivity() {
             if (request?.isForMainFrame == true && !hasLoadedOnce) {
                 showOffline()
             }
+        }
+
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            val crashed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail?.didCrash() else null
+            Log.e(TAG, "WebView renderer gone (didCrash=$crashed)")
+            runOnUiThread {
+                if (!isDestroyed) {
+                    try {
+                        val root = findViewById<FrameLayout>(R.id.rootLayout)
+                        val oldIdx = root.indexOfChild(webView)
+                        root.removeView(webView)
+                        try { webView.destroy() } catch (_: Exception) {}
+                        val fresh = WebView(this@MainActivity).apply {
+                            id = R.id.webView
+                            layoutParams = FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT
+                            )
+                            setBackgroundColor(Color.parseColor("#09090B"))
+                        }
+                        if (oldIdx >= 0) root.addView(fresh, oldIdx) else root.addView(fresh, 0)
+                        webView = fresh
+                        hasLoadedOnce = false
+                        setupWebView()
+                        startServerAndLoad()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Renderer recovery failed: ${e.message}", e)
+                        showOffline()
+                    }
+                }
+            }
+            return true
         }
 
         override fun shouldOverrideUrlLoading(
@@ -740,6 +914,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun performNativeDownload(url: String, title: String, artist: String, format: String, quality: String) {
+        val engine = downloadEngine
+        if (engine != null) {
+            engine.enqueue(url, title, artist, format, quality)
+            val isVideo = format.equals("video", ignoreCase = true) || url.contains("format=video")
+            runOnUiThread {
+                Toast.makeText(
+                    this@MainActivity,
+                    "⬇ Queued: ${title.ifBlank { "Track" }} (${if (isVideo) "${quality}p Video" else "Audio"})",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
         val isVideo = format.equals("video", ignoreCase = true) || url.contains("format=video")
         val ext = if (isVideo) "mp4" else "mp3"
         val mime = if (isVideo) "video/mp4" else "audio/mpeg"
@@ -779,18 +966,22 @@ class MainActivity : AppCompatActivity() {
                     .followRedirects(true)
                     .build()
 
-                var targetDir = File(Environment.getExternalStoragePublicDirectory(subDirType), "MusicFlow")
-                if (!targetDir.exists()) targetDir.mkdirs()
-                if (!targetDir.canWrite()) {
-                    targetDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MusicFlow")
+                val tempOutFile = File(cacheDir, "dl_${System.currentTimeMillis()}_$filename")
+                val isScopedStorage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                var targetDir = if (isScopedStorage) cacheDir else File(Environment.getExternalStoragePublicDirectory(subDirType), "MusicFlow")
+                if (!isScopedStorage) {
                     if (!targetDir.exists()) targetDir.mkdirs()
+                    if (!targetDir.canWrite()) {
+                        targetDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MusicFlow")
+                        if (!targetDir.exists()) targetDir.mkdirs()
+                    }
+                    if (!targetDir.canWrite()) {
+                        targetDir = getExternalFilesDir(subDirType) ?: filesDir
+                    }
                 }
-                if (!targetDir.canWrite()) {
-                    targetDir = getExternalFilesDir(subDirType) ?: filesDir
-                }
+                val targetFile = if (isScopedStorage) tempOutFile else File(targetDir, filename)
 
-                val targetFile = File(targetDir, filename)
-
+                try {
                 val videoId = Regex("""/api/download/([a-zA-Z0-9_-]{11})""").find(url)?.groupValues?.get(1)
                     ?: Regex("""[?&]v=([a-zA-Z0-9_-]{11})""").find(url)?.groupValues?.get(1)
                     ?: ""
@@ -801,11 +992,11 @@ class MainActivity : AppCompatActivity() {
                     try {
                         val pairUrl = "http://127.0.0.1:${LOCAL_PORT}/api/video-pair/$videoId?quality=$quality"
                         val pairReq = okhttp3.Request.Builder().url(pairUrl).build()
-                        val pairResp = client.newCall(pairReq).execute()
-                        val pairBody = pairResp.body?.string()
-                        pairResp.close()
-                        if (pairResp.isSuccessful && !pairBody.isNullOrEmpty()) {
-                            pairObj = JsonParser.parseString(pairBody).asJsonObject
+                        client.newCall(pairReq).execute().use { pairResp ->
+                            val pairBody = pairResp.body?.string()
+                            if (pairResp.isSuccessful && !pairBody.isNullOrEmpty()) {
+                                pairObj = JsonParser.parseString(pairBody).asJsonObject
+                            }
                         }
                     } catch (e: Exception) {
                         Log.w(TAG, "Video-pair fetch note: ${e.message}")
@@ -876,23 +1067,57 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                MediaScannerConnection.scanFile(
-                    this@MainActivity,
-                    arrayOf(targetFile.absolutePath),
-                    arrayOf(mime)
-                ) { path, uri ->
-                    Log.i(TAG, "Indexed downloaded file: $path -> $uri")
+                val savedLocationLabel = if (isScopedStorage) {
+                    val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    val relFolder = if (isVideo) "${Environment.DIRECTORY_MOVIES}/MusicFlow" else "${Environment.DIRECTORY_MUSIC}/MusicFlow"
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relFolder)
+                        if (title.isNotBlank()) put(MediaStore.MediaColumns.TITLE, title)
+                        if (!isVideo && artist.isNotBlank()) put(MediaStore.Audio.Media.ARTIST, artist)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val resolver = contentResolver
+                    val uri = resolver.insert(collection, values)
+                        ?: throw IllegalStateException("MediaStore insert returned null")
+                    try {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            targetFile.inputStream().use { inp -> inp.copyTo(out) }
+                        } ?: throw IllegalStateException("Could not open MediaStore output stream")
+                        values.clear()
+                        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                    } catch (copyEx: Exception) {
+                        try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                        throw copyEx
+                    }
+                    relFolder
+                } else {
+                    MediaScannerConnection.scanFile(
+                        this@MainActivity,
+                        arrayOf(targetFile.absolutePath),
+                        arrayOf(mime)
+                    ) { path, uri ->
+                        Log.i(TAG, "Indexed downloaded file: $path -> $uri")
+                    }
+                    "${targetDir.name}/MusicFlow"
                 }
 
                 notifBuilder.setContentTitle("✅ Download Complete")
-                    .setContentText("Saved: $filename to ${targetDir.name}/MusicFlow")
+                    .setContentText("Saved: $filename to $savedLocationLabel")
                     .setProgress(0, 0, false)
                     .setOngoing(false)
                     .setAutoCancel(true)
                 try { notifManager?.notify(notifId, notifBuilder.build()) } catch (e: Exception) {}
 
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "✅ Saved with Sound: $filename in ${targetDir.name}/MusicFlow", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "✅ Saved with Sound: $filename in $savedLocationLabel", Toast.LENGTH_LONG).show()
+                }
+                } finally {
+                    if (isScopedStorage) {
+                        try { if (tempOutFile.exists()) tempOutFile.delete() } catch (_: Exception) {}
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Native download failed: ${e.message}", e)
@@ -1025,6 +1250,38 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun updateEngineState(stateName: String, posMs: Long, durMs: Long) {
+            runOnUiThread {
+                playbackService?.updateEngineState(stateName, posMs, durMs)
+            }
+        }
+
+        @JavascriptInterface
+        fun pauseNativeDownload(idOrVideoId: String): Boolean {
+            return downloadEngine?.pause(idOrVideoId) ?: false
+        }
+
+        @JavascriptInterface
+        fun resumeNativeDownload(idOrVideoId: String): Boolean {
+            return downloadEngine?.resume(idOrVideoId) ?: false
+        }
+
+        @JavascriptInterface
+        fun cancelNativeDownload(idOrVideoId: String): Boolean {
+            return downloadEngine?.cancel(idOrVideoId) ?: false
+        }
+
+        @JavascriptInterface
+        fun getNativeDownloadHistory(): String {
+            return downloadEngine?.getHistoryJson() ?: "[]"
+        }
+
+        @JavascriptInterface
+        fun getNativeOfflineTracks(): String {
+            return downloadEngine?.getOfflineTracksJson() ?: "[]"
+        }
+
+        @JavascriptInterface
         fun updateMetadata(title: String, artist: String, album: String, artworkUrl: String, durationMs: Long) {
             runOnUiThread {
                 playbackService?.updateMetadata(title, artist, album, artworkUrl, durationMs)
@@ -1068,14 +1325,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun togglePlayPause() {
             runOnUiThread {
-                webView.evaluateJavascript("if(typeof togglePlayPause==='function')togglePlayPause();", null)
+                webView.evaluateJavascript("if(window.PlaybackController&&typeof window.PlaybackController.toggle==='function'){window.PlaybackController.toggle({source:'bridge'});}else if(typeof togglePlayPause==='function')togglePlayPause();", null)
             }
         }
 
         @JavascriptInterface
         fun seekTo(positionSec: Float) {
             runOnUiThread {
-                webView.evaluateJavascript("if(typeof audioPlayer!=='undefined'&&audioPlayer){audioPlayer.currentTime=$positionSec;}", null)
+                webView.evaluateJavascript("if(window.PlaybackController){window.PlaybackController.seekTo($positionSec);}else if(typeof audioPlayer!=='undefined'&&audioPlayer){audioPlayer.currentTime=$positionSec;}", null)
             }
         }
 
@@ -1112,14 +1369,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun nextTrack() {
             runOnUiThread {
-                webView.evaluateJavascript("if(typeof playNext==='function')playNext();", null)
+                webView.evaluateJavascript("if(window.PlaybackController&&typeof window.PlaybackController.next==='function'){window.PlaybackController.next();}else if(typeof playNext==='function')playNext();", null)
             }
         }
 
         @JavascriptInterface
         fun prevTrack() {
             runOnUiThread {
-                webView.evaluateJavascript("if(typeof playPrev==='function')playPrev();", null)
+                webView.evaluateJavascript("if(window.PlaybackController&&typeof window.PlaybackController.prev==='function'){window.PlaybackController.prev();}else if(typeof playPrev==='function')playPrev();", null)
             }
         }
 
@@ -1184,7 +1441,8 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 Toast.makeText(this@MainActivity, "⏳ Starting 1-Click Update...", Toast.LENGTH_SHORT).show()
             }
-            executor.execute {
+            if (updateExecutor.isShutdown) return
+            updateExecutor.execute {
                 try {
                     val resolvedUrl = if (apkUrl.startsWith("/")) "http://127.0.0.1:${LOCAL_PORT}$apkUrl" else apkUrl
                     // Only the on-device server or the project's own HTTPS site may supply an
@@ -1219,6 +1477,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     if (!downloadOk) {
+                        try { if (apkFile.exists()) apkFile.delete() } catch (_: Exception) {}
                         runOnUiThread { Toast.makeText(this@MainActivity, "Update download failed (HTTP $httpCode)", Toast.LENGTH_LONG).show() }
                         return@execute
                     }
@@ -1259,10 +1518,12 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveTrackToDevice(base64Data: String, filename: String, title: String, artist: String) {
-            executor.execute {
+            if (updateExecutor.isShutdown) return
+            updateExecutor.execute {
                 val safeFilename = filename.replace(Regex("[^a-zA-Z0-9 _.-]"), "").ifEmpty { "song_${System.currentTimeMillis()}.mp3" }
+                val rawBytes = try { Base64.decode(base64Data, Base64.DEFAULT) } catch (_: Exception) { return@execute }
+                if (rawBytes.isEmpty()) return@execute
                 try {
-                    val rawBytes = Base64.decode(base64Data, Base64.DEFAULT)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         val values = ContentValues().apply {
                             put(MediaStore.Audio.Media.DISPLAY_NAME, safeFilename)
@@ -1270,15 +1531,21 @@ class MainActivity : AppCompatActivity() {
                             put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/MusicFlow")
                             if (title.isNotBlank()) put(MediaStore.Audio.Media.TITLE, title)
                             if (artist.isNotBlank()) put(MediaStore.Audio.Media.ARTIST, artist)
-                            put(MediaStore.Audio.Media.IS_PENDING, 1)
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
                         }
                         val resolver = contentResolver
                         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
                         if (uri != null) {
-                            resolver.openOutputStream(uri)?.use { it.write(rawBytes) }
-                            values.clear()
-                            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
-                            resolver.update(uri, values, null, null)
+                            try {
+                                resolver.openOutputStream(uri)?.use { it.write(rawBytes) }
+                                    ?: throw IllegalStateException("Could not open MediaStore output stream")
+                                values.clear()
+                                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                                resolver.update(uri, values, null, null)
+                            } catch (ex: Exception) {
+                                try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                                throw ex
+                            }
                         } else {
                             throw IllegalStateException("MediaStore insert returned null")
                         }
@@ -1287,10 +1554,16 @@ class MainActivity : AppCompatActivity() {
                         val musicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "MusicFlow")
                         if (!musicDir.exists()) musicDir.mkdirs()
 
+                        val tmpFile = File(musicDir, "$safeFilename.tmp")
                         val targetFile = File(musicDir, safeFilename)
-                        FileOutputStream(targetFile).use { fos ->
+                        FileOutputStream(tmpFile).use { fos ->
                             fos.write(rawBytes)
                             fos.flush()
+                        }
+                        if (targetFile.exists()) targetFile.delete()
+                        if (!tmpFile.renameTo(targetFile)) {
+                            tmpFile.copyTo(targetFile, overwrite = true)
+                            tmpFile.delete()
                         }
 
                         MediaScannerConnection.scanFile(
@@ -1310,7 +1583,7 @@ class MainActivity : AppCompatActivity() {
                     try {
                         val fallbackDir = getExternalFilesDir(Environment.DIRECTORY_MUSIC)
                         val targetFile = File(fallbackDir, safeFilename)
-                        FileOutputStream(targetFile).use { it.write(Base64.decode(base64Data, Base64.DEFAULT)) }
+                        FileOutputStream(targetFile).use { it.write(rawBytes) }
                         runOnUiThread {
                             Toast.makeText(this@MainActivity, "✅ Saved to Offline Storage: $safeFilename", Toast.LENGTH_SHORT).show()
                         }
@@ -1345,18 +1618,21 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         webView.onResume()
         webView.resumeTimers()
-
-        val cmdFilter = IntentFilter("com.musicflow.player.WEBVIEW_COMMAND")
-        ContextCompat.registerReceiver(this, webViewCommandReceiver, cmdFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        registerCommandReceiver()
     }
 
     override fun onPause() {
         super.onPause()
-        try { unregisterReceiver(webViewCommandReceiver) } catch (_: Exception) {}
+        // Keep webViewCommandReceiver registered so lock-screen, notification,
+        // audio focus, and Bluetooth/headset controls continue working in background.
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterCommandReceiver()
+        unregisterNetworkCallback()
+        downloadEngine?.shutdown()
+        downloadEngine = null
         stopNativeSpeechListening()
         speechRecognizer?.destroy()
         speechRecognizer = null
@@ -1372,6 +1648,8 @@ class MainActivity : AppCompatActivity() {
         localServer = null
         webView.destroy()
         executor.shutdown()
+        artworkExecutor.shutdownNow()
+        updateExecutor.shutdown()
     }
 
     private fun setupBackNavigation() {
@@ -1387,12 +1665,26 @@ class MainActivity : AppCompatActivity() {
                                 sfpLrc.classList.remove('active');
                                 return true;
                             }
+                            var sfpQ = document.getElementById('sfpQueueOverlay');
+                            if (sfpQ && sfpQ.classList.contains('active')) {
+                                sfpQ.classList.remove('active');
+                                return true;
+                            }
                             if (window.SpotifyMobileController && typeof window.SpotifyMobileController.closeFullscreen === 'function') {
                                 window.SpotifyMobileController.closeFullscreen();
                                 return true;
                             }
                         }
-                        var modals = ['downloadOptionsModal', 'settingsModal', 'sleepTimerModal', 'eqModal', 'shareModal', 'batchImportModal', 'createPlaylistModal'];
+                        var sheetIds = ['trackActionSheetOverlay', 'mobileSheetOverlay', 'shortcutHelpOverlay'];
+                        for (var s = 0; s < sheetIds.length; s++) {
+                            var sh = document.getElementById(sheetIds[s]);
+                            if (sh && (sh.classList.contains('active') || (sh.style.display !== 'none' && sh.offsetWidth > 0))) {
+                                sh.classList.remove('active');
+                                sh.style.display = 'none';
+                                return true;
+                            }
+                        }
+                        var modals = ['downloadOptionsModal', 'settingsModal', 'sleepModal', 'eqModal', 'playlistModal', 'addToPlaylistModal', 'batchImportModal', 'playlistDlModal', 'moodQuestionnaireModal', 'ytLinkModal', 'focusModalOverlay'];
                         for (var i = 0; i < modals.length; i++) {
                             var m = document.getElementById(modals[i]);
                             if (m && m.style.display !== 'none' && m.offsetWidth > 0) {
@@ -1430,15 +1722,15 @@ class MainActivity : AppCompatActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> {
-                webView.evaluateJavascript("if(typeof togglePlayPause==='function')togglePlayPause();", null)
+                webView.evaluateJavascript("if(window.PlaybackController&&typeof window.PlaybackController.toggle==='function'){window.PlaybackController.toggle({source:'hardware_key'});}else if(typeof togglePlayPause==='function')togglePlayPause();", null)
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                webView.evaluateJavascript("if(typeof playNext==='function')playNext();", null)
+                webView.evaluateJavascript("if(window.PlaybackController&&typeof window.PlaybackController.next==='function'){window.PlaybackController.next();}else if(typeof playNext==='function')playNext();", null)
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                webView.evaluateJavascript("if(typeof playPrev==='function')playPrev();", null)
+                webView.evaluateJavascript("if(window.PlaybackController&&typeof window.PlaybackController.prev==='function'){window.PlaybackController.prev();}else if(typeof playPrev==='function')playPrev();", null)
                 return true
             }
         }

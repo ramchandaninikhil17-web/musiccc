@@ -9,8 +9,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Binder
@@ -20,6 +18,7 @@ import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat as MediaNotificationCompat
 import java.net.HttpURLConnection
@@ -28,12 +27,18 @@ import java.util.concurrent.Executors
 
 /**
  * Android Native Media Foreground Service.
- * Handles lock-screen controls, audio focus, becoming-noisy headset unplug,
- * WakeLock/WifiLock lifecycle, and task removal cleanup.
+ * Handles lock-screen controls, becoming-noisy headset unplug,
+ * WakeLock/WifiLock lifecycle, notification controls, and task removal cleanup.
+ *
+ * NOTE: Audio focus is intentionally NOT requested here. Chromium WebView owns
+ * audio focus for the <audio> element; requesting a second focus handle inside
+ * the same app causes Android to send AUDIOFOCUS_LOSS back to Chromium ~1s after
+ * playback starts, pausing the song.
  */
 class PlaybackService : Service() {
 
     companion object {
+        private const val TAG = "PlaybackService"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_PLAY_PAUSE = "com.musicflow.player.PLAY_PAUSE"
         private const val ACTION_NEXT = "com.musicflow.player.NEXT"
@@ -46,53 +51,26 @@ class PlaybackService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
 
     private var isPlaying = false
-    private var pausedByAudioFocus = false
-    private var currentTitle = "MusicFlow"
-    private var currentArtist = ""
-    private var currentAlbum = ""
-    private var currentDurationMs = 0L
-    private var lastPositionMs = 0L
-    private var currentArtwork: Bitmap? = null
-    private var currentArtworkUrl = ""
+    private var isForeground = false
+    @Volatile private var engineState = "IDLE"
+    @Volatile private var currentTitle = "MusicFlow"
+    @Volatile private var currentArtist = ""
+    @Volatile private var currentAlbum = ""
+    @Volatile private var currentDurationMs = 0L
+    @Volatile private var lastPositionMs = 0L
+    @Volatile private var currentArtwork: Bitmap? = null
+    @Volatile private var currentArtworkUrl = ""
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var currentQueueJson: String = ""
 
-    private var audioManager: AudioManager? = null
-    private var audioFocusRequest: AudioFocusRequest? = null
     private var noisyReceiverRegistered = false
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPlaying) {
-                sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer&&!audioPlayer.paused)audioPlayer.pause();")
-            }
-        }
-    }
-
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                pausedByAudioFocus = false
-                if (isPlaying) {
-                    sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer&&!audioPlayer.paused)audioPlayer.pause();")
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (isPlaying) {
-                    pausedByAudioFocus = true
-                    sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer&&!audioPlayer.paused)audioPlayer.pause();")
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer)audioPlayer.volume=Math.min(audioPlayer.volume,0.25);")
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                sendCommandToWebView("if(typeof setVolume==='function'&&typeof volume==='number')setVolume(volume);")
-                if (pausedByAudioFocus) {
-                    pausedByAudioFocus = false
-                    sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer&&audioPlayer.paused)audioPlayer.play().catch(function(){});")
-                }
+                Log.i(TAG, "ACTION_AUDIO_BECOMING_NOISY -> pausing playback (source=noisy)")
+                sendCommandToWebView("if(window.PlaybackController){window.PlaybackController.pause({source:'noisy'});}else if(typeof audioPlayer!=='undefined'&&audioPlayer&&!audioPlayer.paused)audioPlayer.pause();")
             }
         }
     }
@@ -105,7 +83,6 @@ class PlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         try {
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
             wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MusicFlow:PlaybackWakeLock")
@@ -126,22 +103,28 @@ class PlaybackService : Service() {
 
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer&&audioPlayer.paused){if(typeof togglePlayPause==='function')togglePlayPause();}")
+                    Log.i(TAG, "MediaSession.onPlay")
+                    sendCommandToWebView("if(window.PlaybackController){window.PlaybackController.resume({source:'media_session'});}else if(typeof togglePlayPause==='function')togglePlayPause();")
                 }
 
                 override fun onPause() {
-                    sendCommandToWebView("if(typeof audioPlayer!=='undefined'&&audioPlayer&&!audioPlayer.paused){if(typeof togglePlayPause==='function')togglePlayPause();}")
+                    Log.i(TAG, "MediaSession.onPause")
+                    sendCommandToWebView("if(window.PlaybackController){window.PlaybackController.pause({source:'media_session'});}else if(typeof togglePlayPause==='function')togglePlayPause();")
                 }
 
                 override fun onSkipToNext() {
-                    sendCommandToWebView("if(typeof playNext==='function')playNext();")
+                    Log.i(TAG, "MediaSession.onSkipToNext")
+                    sendCommandToWebView("if(window.PlaybackController&&typeof window.PlaybackController.next==='function'){window.PlaybackController.next();}else if(typeof playNext==='function')playNext();")
                 }
 
                 override fun onSkipToPrevious() {
-                    sendCommandToWebView("if(typeof playPrev==='function')playPrev();")
+                    Log.i(TAG, "MediaSession.onSkipToPrevious")
+                    sendCommandToWebView("if(window.PlaybackController&&typeof window.PlaybackController.prev==='function'){window.PlaybackController.prev();}else if(typeof playPrev==='function')playPrev();")
                 }
 
                 override fun onStop() {
+                    Log.i(TAG, "MediaSession.onStop")
+                    sendCommandToWebView("if(window.PlaybackController){window.PlaybackController.stop({source:'media_session'});}")
                     stopPlayback()
                 }
 
@@ -151,7 +134,7 @@ class PlaybackService : Service() {
                     updatePosition(clamped, currentDurationMs)
                     val sec = clamped / 1000.0
                     sendCommandToWebView(
-                        "if(typeof audioPlayer!=='undefined'&&audioPlayer){if(typeof pendingSeekTarget!=='undefined'){pendingSeekTarget=$sec;pendingSeekExpiry=Date.now()+2500;}audioPlayer.currentTime=$sec;if(typeof npCurrentTime!=='undefined'&&npCurrentTime&&typeof fmtTime==='function')npCurrentTime.textContent=fmtTime($sec);}"
+                        "if(window.PlaybackController){window.PlaybackController.seekTo($sec);}else if(typeof audioPlayer!=='undefined'&&audioPlayer){audioPlayer.currentTime=$sec;}"
                     )
                 }
 
@@ -175,37 +158,6 @@ class PlaybackService : Service() {
             putExtra("js", js)
         }
         sendBroadcast(intent)
-    }
-
-    private fun requestFocus() {
-        val am = audioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setOnAudioFocusChangeListener(audioFocusListener)
-                    .build()
-            }
-            audioFocusRequest?.let { am.requestAudioFocus(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        }
-    }
-
-    private fun abandonFocus() {
-        val am = audioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            am.abandonAudioFocus(audioFocusListener)
-        }
     }
 
     private fun registerNoisyReceiver() {
@@ -239,44 +191,92 @@ class PlaybackService : Service() {
     }
 
     fun startPlayback() {
+        val wasPlaying = isPlaying
         isPlaying = true
-        requestFocus()
+        engineState = "PLAYING"
+        if (::mediaSession.isInitialized && !mediaSession.isActive) {
+            mediaSession.isActive = true
+        }
+        // NOTE: Do NOT call requestAudioFocus() here — Chromium WebView owns
+        // audio focus for <audio>. Requesting focus a second time steals it
+        // from Chromium and pauses playback after ~1s.
         registerNoisyReceiver()
         try {
             if (wakeLock?.isHeld == false) wakeLock?.acquire(12 * 60 * 60 * 1000L)
             if (wifiLock?.isHeld == false) wifiLock?.acquire()
         } catch (_: Exception) {}
 
-        try {
-            val notification = buildNotification()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
+        if (!isForeground) {
+            try {
+                val notification = buildNotification()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
+                isForeground = true
+            } catch (e: Exception) {
+                Log.w(TAG, "startForeground failed: ${e.message}")
             }
-        } catch (_: Exception) {}
+        }
 
-        updatePlaybackState()
-        updateNotification()
+        if (!wasPlaying) {
+            Log.i(TAG, "startPlayback -> playing (title=$currentTitle, focusOwner=WebView)")
+            updatePlaybackState()
+            updateNotification()
+        }
     }
 
     fun pausePlayback() {
+        val wasPlaying = isPlaying
         isPlaying = false
+        if (engineState == "PLAYING") engineState = "PAUSED"
         unregisterNoisyReceiver()
         releaseLocks()
-        updatePlaybackState()
-        updateNotification()
+        if (isForeground) {
+            try {
+                stopForeground(STOP_FOREGROUND_DETACH)
+            } catch (_: Exception) {}
+            isForeground = false
+        }
+        if (wasPlaying) {
+            Log.i(TAG, "pausePlayback -> paused (title=$currentTitle)")
+            updatePlaybackState()
+            updateNotification()
+        }
+    }
+
+    fun updateEngineState(stateName: String, posMs: Long, durMs: Long) {
+        engineState = stateName.uppercase()
+        if (durMs > 0L) currentDurationMs = durMs
+        if (posMs >= 0L) lastPositionMs = posMs
+        when (engineState) {
+            "PLAYING" -> if (!isPlaying) startPlayback() else updatePlaybackState()
+            "PAUSED" -> if (isPlaying) pausePlayback() else updatePlaybackState()
+            "IDLE", "COMPLETED" -> {
+                isPlaying = false
+                unregisterNoisyReceiver()
+                releaseLocks()
+                if (isForeground) {
+                    try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
+                    isForeground = false
+                }
+                updatePlaybackState()
+                updateNotification()
+            }
+            else -> updatePlaybackState()
+        }
     }
 
     fun stopPlayback() {
+        Log.i(TAG, "stopPlayback")
         isPlaying = false
-        pausedByAudioFocus = false
+        isForeground = false
         unregisterNoisyReceiver()
-        abandonFocus()
         releaseLocks()
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
@@ -296,28 +296,54 @@ class PlaybackService : Service() {
         if (durationMs > 0) currentDurationMs = durationMs
 
         if (artworkUrl.isNotEmpty() && artworkUrl != currentArtworkUrl) {
-            currentArtworkUrl = artworkUrl
-            executor.execute {
-                var conn: HttpURLConnection? = null
-                try {
-                    val resolvedUrl = if (artworkUrl.startsWith("//")) "https:$artworkUrl"
-                    else if (artworkUrl.startsWith("/")) "http://127.0.0.1:8765$artworkUrl"
-                    else artworkUrl
-
-                    conn = (URL(resolvedUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 8000
-                        readTimeout = 8000
-                        instanceFollowRedirects = true
-                    }
-                    val bitmap = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                    if (bitmap != null) {
-                        currentArtwork = bitmap
-                        updateMediaSessionMetadata()
-                        updateNotification()
-                    }
-                } catch (_: Exception) {
-                } finally {
-                    conn?.disconnect()
+            val resolvedUrl = SecurityPolicy.resolveSafeArtworkUrl(artworkUrl, 8765)
+            if (resolvedUrl != null) {
+                currentArtworkUrl = artworkUrl
+                if (!executor.isShutdown) {
+                    try {
+                        executor.execute {
+                            var conn: HttpURLConnection? = null
+                            try {
+                                conn = (URL(resolvedUrl).openConnection() as HttpURLConnection).apply {
+                                    connectTimeout = 8000
+                                    readTimeout = 8000
+                                    instanceFollowRedirects = true
+                                }
+                                if (conn.responseCode !in 200..299) return@execute
+                                val bytes = conn.inputStream.use { input ->
+                                    val out = java.io.ByteArrayOutputStream()
+                                    val buf = ByteArray(8192)
+                                    var total = 0
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n <= 0) break
+                                        total += n
+                                        if (total > 2 * 1024 * 1024) return@use null // cap 2 MB
+                                        out.write(buf, 0, n)
+                                    }
+                                    out.toByteArray()
+                                }
+                                // Drop stale artwork if user already switched tracks
+                                if (artworkUrl != currentArtworkUrl) return@execute
+                                if (bytes != null && bytes.isNotEmpty()) {
+                                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                    val sampleOpts = BitmapFactory.Options().apply {
+                                        inSampleSize = SecurityPolicy.calculateInSampleSize(bounds.outWidth, bounds.outHeight, 512)
+                                    }
+                                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, sampleOpts)
+                                    if (bitmap != null && artworkUrl == currentArtworkUrl) {
+                                        currentArtwork = bitmap
+                                        updateMediaSessionMetadata()
+                                        updateNotification()
+                                    }
+                                }
+                            } catch (_: Exception) {
+                            } finally {
+                                conn?.disconnect()
+                            }
+                        }
+                    } catch (_: Exception) {}
                 }
             }
         }
@@ -326,13 +352,19 @@ class PlaybackService : Service() {
         updateNotification()
     }
 
-    fun updatePosition(posMs: Long, durMs: Long) {
-        if (durMs > 0) currentDurationMs = durMs
-        if (posMs >= 0) lastPositionMs = posMs
-        val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
-        val speed = if (isPlaying) 1.0f else 0.0f
+    private fun buildPlaybackState(): PlaybackStateCompat {
+        val state = when (engineState) {
+            "PLAYING" -> PlaybackStateCompat.STATE_PLAYING
+            "INITIALIZING", "LOADING", "RECOVERING" -> PlaybackStateCompat.STATE_CONNECTING
+            "BUFFERING" -> PlaybackStateCompat.STATE_BUFFERING
+            "PAUSED" -> PlaybackStateCompat.STATE_PAUSED
+            "FAILED" -> PlaybackStateCompat.STATE_ERROR
+            "IDLE", "COMPLETED" -> PlaybackStateCompat.STATE_STOPPED
+            else -> if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+        }
+        val speed = if (state == PlaybackStateCompat.STATE_PLAYING) 1.0f else 0.0f
 
-        val playbackState = PlaybackStateCompat.Builder()
+        return PlaybackStateCompat.Builder()
             .setActions(
                 PlaybackStateCompat.ACTION_PLAY or
                     PlaybackStateCompat.ACTION_PAUSE or
@@ -346,8 +378,12 @@ class PlaybackService : Service() {
             )
             .setState(state, lastPositionMs, speed)
             .build()
+    }
 
-        mediaSession.setPlaybackState(playbackState)
+    fun updatePosition(posMs: Long, durMs: Long) {
+        if (durMs > 0) currentDurationMs = durMs
+        if (posMs >= 0) lastPositionMs = posMs
+        mediaSession.setPlaybackState(buildPlaybackState())
     }
 
     private fun updateMediaSessionMetadata() {
@@ -371,25 +407,7 @@ class PlaybackService : Service() {
     }
 
     private fun updatePlaybackState() {
-        val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
-        val speed = if (isPlaying) 1.0f else 0.0f
-
-        val playbackState = PlaybackStateCompat.Builder()
-            .setActions(
-                PlaybackStateCompat.ACTION_PLAY or
-                    PlaybackStateCompat.ACTION_PAUSE or
-                    PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                    PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-                    PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-                    PlaybackStateCompat.ACTION_FAST_FORWARD or
-                    PlaybackStateCompat.ACTION_REWIND or
-                    PlaybackStateCompat.ACTION_STOP or
-                    PlaybackStateCompat.ACTION_SEEK_TO
-            )
-            .setState(state, lastPositionMs, speed)
-            .build()
-
-        mediaSession.setPlaybackState(playbackState)
+        mediaSession.setPlaybackState(buildPlaybackState())
     }
 
     private fun buildNotification(): Notification {
@@ -466,22 +484,26 @@ class PlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PLAY_PAUSE -> sendCommandToWebView("if(typeof togglePlayPause==='function')togglePlayPause();")
-            ACTION_NEXT -> sendCommandToWebView("if(typeof playNext==='function')playNext();")
-            ACTION_PREVIOUS -> sendCommandToWebView("if(typeof playPrev==='function')playPrev();")
-            ACTION_STOP -> stopPlayback()
+            ACTION_PLAY_PAUSE -> sendCommandToWebView("if(window.PlaybackController&&typeof window.PlaybackController.toggle==='function'){window.PlaybackController.toggle({source:'notification'});}else if(typeof togglePlayPause==='function')togglePlayPause();")
+            ACTION_NEXT -> sendCommandToWebView("if(window.PlaybackController&&typeof window.PlaybackController.next==='function'){window.PlaybackController.next();}else if(typeof playNext==='function')playNext();")
+            ACTION_PREVIOUS -> sendCommandToWebView("if(window.PlaybackController&&typeof window.PlaybackController.prev==='function'){window.PlaybackController.prev();}else if(typeof playPrev==='function')playPrev();")
+            ACTION_STOP -> {
+                sendCommandToWebView("if(window.PlaybackController){window.PlaybackController.stop({source:'notification'});}")
+                stopPlayback()
+            }
         }
-        return START_NOT_STICKY
+        return if (isPlaying) START_STICKY else START_NOT_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        stopPlayback()
+        if (!isPlaying) {
+            stopPlayback()
+        }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
         unregisterNoisyReceiver()
-        abandonFocus()
         releaseLocks()
         if (::mediaSession.isInitialized) {
             mediaSession.release()

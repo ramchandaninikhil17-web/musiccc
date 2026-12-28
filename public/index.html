@@ -1,11 +1,11 @@
-﻿<!DOCTYPE html>
-<html lang="en" data-theme="oled">
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MusicFlow v4.0 OLED Pro — Best Free Music Player</title>
-  <meta name="description" content="MusicFlow is the ultimate free music player with OLED black UI, AI playlists, real-time lyrics, equalizer, and Spotify-competing features. Stream any song instantly." />
-  <meta name="theme-color" content="#0B0A08" id="themeColorMeta" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MusicFlow — Obsidian & Gold Studio Music Player</title>
+  <meta name="description" content="MusicFlow — High-performance music player with dynamic album-art theming, synced lyrics, 10-band equalizer, AI playlists, and instant streaming." />
+  <meta name="theme-color" content="#09090B" id="themeColorMeta" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,7 +14,8 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" /></noscript>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -28,7 +29,7 @@
     <nav class="sidebar" id="sidebar">
       <div class="sidebar-top">
         <div class="logo">
-          <span class="logo-icon">🎵</span>
+          <img class="logo-icon brand-logo-img" src="/icons/logo-mark.png" alt="MusicFlow" width="32" height="32" decoding="async" />
           <span class="logo-text">MusicFlow</span>
         </div>
       </div>
@@ -92,7 +93,7 @@
         <!-- Mobile Brand Header (Active on mobile for Home, Library, Moods) -->
         <div class="mobile-brand-header" id="mobileBrandHeader">
           <div class="mobile-brand-left">
-            <span class="mobile-brand-icon">🎵</span>
+            <img class="mobile-brand-icon brand-logo-img" src="/icons/logo-mark.png" alt="MusicFlow" width="28" height="28" decoding="async" />
             <span class="mobile-brand-title" id="mobilePageTitle">MusicFlow</span>
           </div>
           <div class="mobile-brand-right">
@@ -138,8 +139,8 @@
         <div class="search-bar-wrap" id="searchBarWrap">
           <div class="search-bar">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            <input type="text" id="searchInput" class="search-input" placeholder="Search songs, artists, lyrics, or paste YouTube link..." autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="searchSuggestions" aria-expanded="false" />
-            <button class="search-mode-pill" id="lyricsModeBtn" title="Toggle Search by Lyrics Mode (Find Song from Lyrics)" type="button" aria-pressed="false">
+            <input type="text" id="searchInput" class="search-input" placeholder="Search songs, artists, lyrics..." autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-controls="searchSuggestions" aria-expanded="false" />
+            <button class="search-mode-pill" id="lyricsModeBtn" title="Toggle Search by Lyrics Mode (Find Song from Lyrics)" type="button" aria-pressed="false" aria-label="Toggle Search by Lyrics Mode (Find Song from Lyrics)">
               <span class="smp-icon">🎤</span>
               <span class="smp-label">Lyrics</span>
             </button>
@@ -224,7 +225,7 @@
             </div>
             <div class="hero-visual">
               <div class="hero-glow-circle"></div>
-              <div class="hero-disc"><span class="hero-disc-icon">🎵</span></div>
+              <div class="hero-disc"><img class="hero-disc-icon brand-logo-img" src="/icons/logo-mark.png" alt="" width="76" height="76" decoding="async" /></div>
             </div>
           </div>
 
@@ -233,7 +234,7 @@
             <div class="section-header">
               <h2>✨ Recommended For You</h2>
               <div class="section-header-actions">
-                <button class="text-btn" id="playAllRecBtn" title="Play all recommendations">
+                <button class="text-btn" id="playAllRecBtn" title="Play all recommendations" aria-label="Play all recommendations">
                   <svg viewBox="0 0 24 24" fill="currentColor" style="width:14px;height:14px;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                   Play All
                 </button>
@@ -396,10 +397,10 @@
           <div class="library-header-row">
             <h1 class="page-title" style="margin-bottom:0;">Your Library</h1>
             <div style="display:flex; gap:10px;">
-              <button class="pill-action-btn" id="localImportBtn" title="Drag & drop or import local MP3/FLAC files">
+              <button class="pill-action-btn" id="localImportBtn" title="Drag & drop or import local MP3/FLAC files" aria-label="Drag & drop or import local MP3/FLAC files">
                 <span>📁 Import Local Music</span>
               </button>
-              <button class="pill-action-btn" id="batchImportBtn" title="Import multiple songs from text">
+              <button class="pill-action-btn" id="batchImportBtn" title="Import multiple songs from text" aria-label="Import multiple songs from text">
                 <span>✨ Batch Import Songs</span>
               </button>
             </div>
@@ -409,7 +410,7 @@
                there was no way to find anything without scrolling. -->
           <div class="library-filter-wrap">
             <svg class="lf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" id="libraryFilterInput" class="library-filter-input" placeholder="Filter your library — playlists, liked songs, local files" aria-label="Filter library" />
+            <input type="text" id="libraryFilterInput" class="library-filter-input" placeholder="Filter playlists, likes, offline..." aria-label="Filter library" />
             <button class="lf-clear" id="libraryFilterClear" title="Clear filter" style="display:none;" aria-label="Clear filter">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
             </button>
@@ -483,7 +484,7 @@
               <h2>💾 Local Files</h2>
               <span class="playlist-count" id="localSongsCount">0 songs</span>
               <div class="playlist-header-actions">
-                <button class="play-all-btn" id="playLocalBtn" title="Play all local files">
+                <button class="play-all-btn" id="playLocalBtn" title="Play all local files" aria-label="Play all local files">
                   <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                   Play All
                 </button>
@@ -506,7 +507,7 @@
             <div class="section-header">
               <h2>⬇️ Downloaded Songs (Offline)</h2>
               <div class="section-header-actions">
-                <button class="play-all-btn" id="playAllDownloadedBtn" title="Play all downloaded tracks offline">
+                <button class="play-all-btn" id="playAllDownloadedBtn" title="Play all downloaded tracks offline" aria-label="Play all downloaded tracks offline">
                   <svg viewBox="0 0 24 24" fill="currentColor" style="width:14px;height:14px;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                   Play All
                 </button>
@@ -522,19 +523,19 @@
               <h2 id="activePlaylistTitle">Playlist</h2>
               <span class="playlist-count" id="activePlaylistCount">0 songs</span>
               <div class="playlist-header-actions">
-                <button class="play-all-btn" id="playPlaylistBtn" title="Play this playlist">
+                <button class="play-all-btn" id="playPlaylistBtn" title="Play this playlist" aria-label="Play this playlist">
                   <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                   Play All
                 </button>
-                <button class="pill-action-btn" id="downloadPlaylistBtn" title="Download every track as one zip file">
+                <button class="pill-action-btn" id="downloadPlaylistBtn" title="Download every track as one zip file" aria-label="Download every track as one zip file">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   Download All
                 </button>
-                <button class="pill-action-btn" id="playlistBatchAddBtn" title="Paste a list of songs to add to this playlist">
+                <button class="pill-action-btn" id="playlistBatchAddBtn" title="Paste a list of songs to add to this playlist" aria-label="Paste a list of songs to add to this playlist">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                   Add Songs
                 </button>
-                <button class="text-btn danger" id="deletePlaylistBtn" title="Delete this playlist">Delete</button>
+                <button class="text-btn danger" id="deletePlaylistBtn" title="Delete this playlist" aria-label="Delete this playlist">Delete</button>
                 <button class="text-btn" id="hidePlaylistBtn">Close</button>
               </div>
             </div>
@@ -572,7 +573,7 @@
               <h2>📅 Daily Listening Activity</h2>
               <div class="section-header-actions">
                 <span class="daily-badge" id="dailyStreakBadge">🔥 1 Day Streak</span>
-                <button class="text-btn" id="exportDailyDataBtn" title="Export listening backup">💾 Backup</button>
+                <button class="text-btn" id="exportDailyDataBtn" title="Export listening backup" aria-label="Export listening backup">💾 Backup</button>
               </div>
             </div>
             <div id="dailyListeningList">
@@ -608,7 +609,7 @@
               </label>
               <div class="ai-input-box">
                 <textarea id="aiCustomPrompt" class="ai-prompt-input" rows="2" placeholder="e.g. Late night romantic Hindi acoustic songs, 90s rock ballads for road trip, High energy gym phonk workout..."></textarea>
-                <button type="button" class="ai-clear-prompt-btn" id="aiClearPromptBtn" title="Clear input" style="display:none;">&times;</button>
+                <button type="button" class="ai-clear-prompt-btn" id="aiClearPromptBtn" title="Clear input" style="display:none;" aria-label="Clear input">&times;</button>
               </div>
             </div>
 
@@ -668,7 +669,7 @@
                 <span class="ai-btn-icon">⚡</span>
                 <span class="ai-btn-text">Generate Full Playlist</span>
               </button>
-              <button type="button" class="ai-surprise-btn" id="aiSurpriseBtn" title="Fill with random creative choice">
+              <button type="button" class="ai-surprise-btn" id="aiSurpriseBtn" title="Fill with random creative choice" aria-label="Fill with random creative choice">
                 🎲 Surprise Me
               </button>
             </div>
@@ -702,7 +703,7 @@
                 <button class="ai-res-save-btn" id="saveMoodPlaylistBtn">
                   💾 Save to Library
                 </button>
-                <button class="ai-res-regen-btn" id="regenMoodBtn" title="Regenerate with fresh tracks">
+                <button class="ai-res-regen-btn" id="regenMoodBtn" title="Regenerate with fresh tracks" aria-label="Regenerate with fresh tracks">
                   🎲 Regenerate
                 </button>
               </div>
@@ -886,7 +887,7 @@
         <span class="dl-bar-meta" id="dlBarMeta"></span>
       </div>
       <span class="dl-bar-pct" id="dlBarPct">0%</span>
-      <button class="dl-bar-close" id="dlBarClose" title="Dismiss">&times;</button>
+      <button class="dl-bar-close" id="dlBarClose" title="Dismiss" aria-label="Dismiss">&times;</button>
     </div>
     <div class="dl-bar-track">
       <div class="dl-bar-fill" id="dlBarFill"></div>
@@ -896,6 +897,7 @@
 
   <!-- ============ NOW PLAYING BAR ============ -->
   <div class="now-playing-bar" id="nowPlayingBar">
+    <div class="np-mini-progress" aria-hidden="true"><div class="np-mini-progress-fill" id="npMiniProgressFill"></div></div>
     <div class="now-playing-inner">
 
       <!-- Track Info -->
@@ -968,7 +970,7 @@
         <button class="np-btn" id="downloadBtn" title="Download MP3" aria-label="Download MP3">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </button>
-        <button class="np-btn" id="qualityBtn" title="Audio Quality">
+        <button class="np-btn" id="qualityBtn" title="Audio Quality" aria-label="Audio Quality">
           <span class="quality-label" id="qualityLabel">HQ</span>
         </button>
         <button class="np-btn speed-toggle-btn" id="speedBtn" title="Playback Speed (1×)" aria-label="Playback speed">
@@ -1010,7 +1012,7 @@
     </button>
     <button class="sbn-btn" data-page="library" id="sbnLibrary" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-      <span>Your Library</span>
+      <span>Library</span>
     </button>
     <button class="sbn-btn" data-page="mood" id="sbnMood" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
@@ -1024,12 +1026,15 @@
 
   <!-- ============ SPOTIFY FULL SCREEN PLAYER MODAL ============ -->
   <div class="spotify-fullscreen-player" id="spotifyFullscreenPlayer" aria-hidden="true">
+    <div class="sfp-bg-mesh" id="sfpBgMesh" aria-hidden="true"></div>
+    <div class="sfp-bg-scrim" aria-hidden="true"></div>
+    <div class="sfp-drag-handle" aria-hidden="true"></div>
     <div class="sfp-header">
       <button class="sfp-collapse-btn" id="sfpCollapseBtn" type="button" title="Collapse player" aria-label="Collapse player">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="sfp-header-title">
-        <span class="sfp-subtitle">PLAYING FROM YOUTUBE</span>
+        <span class="sfp-subtitle">NOW PLAYING</span>
         <span class="sfp-title" id="sfpHeaderTitle">MusicFlow Player</span>
       </div>
       <button class="sfp-menu-btn" id="sfpMenuBtn" type="button" title="More options" aria-label="More options">
@@ -1037,19 +1042,28 @@
       </button>
     </div>
 
-    <div class="sfp-artwork-container">
+    <div class="sfp-artwork-container" id="sfpArtworkContainer">
       <div class="sfp-art-glow" id="sfpArtGlow"></div>
       <img class="sfp-artwork" id="sfpArtwork" src="/icons/icon-512.png" alt="Album Artwork" width="320" height="320" decoding="async" />
       
       <!-- Real-Time Synced LRC Lyrics View Overlay -->
       <div class="sfp-synced-lyrics-overlay" id="sfpLyricsOverlay">
         <div class="sfp-lyrics-header">
-          <h4>🎤 Real-Time Synced Lyrics</h4>
-          <button class="sfp-lyrics-close" id="sfpLyricsOverlayClose" type="button" title="Close lyrics">✕</button>
+          <h4>Synced Lyrics</h4>
+          <button class="sfp-lyrics-close" id="sfpLyricsOverlayClose" type="button" title="Close lyrics" aria-label="Close lyrics">✕</button>
         </div>
         <div class="sfp-lyrics-scroll-container" id="sfpLyricsScroll">
-          <div class="sfp-lyric-line placeholder">Tap line to seek • Syncing lyrics...</div>
+          <div class="sfp-lyric-line placeholder">Tap any line to seek • Syncing lyrics...</div>
         </div>
+      </div>
+
+      <!-- Inline Up Next Queue Overlay -->
+      <div class="sfp-queue-overlay" id="sfpQueueOverlay">
+        <div class="sfp-lyrics-header">
+          <h4>Up Next</h4>
+          <button class="sfp-lyrics-close" id="sfpQueueOverlayClose" type="button" title="Close queue" aria-label="Close queue">✕</button>
+        </div>
+        <div class="sfp-queue-scroll" id="sfpQueueScroll"></div>
       </div>
     </div>
 
@@ -1098,8 +1112,23 @@
       </button>
     </div>
 
-    <!-- Bottom Actions -->
-    <div class="sfp-bottom-actions">
+    <!-- Bottom Tabs & Custom Tools Bar -->
+    <div class="sfp-sheet-tabs" role="tablist" aria-label="Now Playing views">
+      <button class="sfp-tab-btn" id="sfpTabQueue" type="button" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+        <span>Up Next</span>
+      </button>
+      <button class="sfp-tab-btn" id="sfpTabLyrics" type="button" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <span>Lyrics</span>
+      </button>
+      <button class="sfp-tab-btn" id="sfpTabTools" type="button" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Tools</span>
+      </button>
+    </div>
+
+    <div class="sfp-bottom-actions" id="sfpBottomActions">
       <button class="sfp-action-pill" id="sfpLyricsBtn" type="button">
         <span>🎤</span>
         <span>Lyrics</span>
@@ -1132,6 +1161,55 @@
         <span class="sfp-speed-label" id="sfpSpeedLabel">1×</span>
         <span>Speed</span>
       </button>
+    </div>
+  </div>
+
+  <!-- ============ TRACK ACTION BOTTOM SHEET (Song Card ⋮ & Full Player ⋮) ============ -->
+  <div class="mobile-sheet-overlay track-action-sheet-overlay" id="trackActionSheetOverlay" style="display:none;">
+    <div class="mobile-sheet track-action-sheet" id="trackActionSheet" role="dialog" aria-modal="true" aria-label="Song options">
+      <div class="mobile-sheet-handle"></div>
+      <div class="tas-header">
+        <img class="tas-thumb" id="tasThumb" src="/icons/icon-192.png" alt="" width="48" height="48" />
+        <div class="tas-meta">
+          <div class="tas-title" id="tasTitle">Song</div>
+          <div class="tas-artist" id="tasArtist">Artist</div>
+        </div>
+      </div>
+      <div class="tas-list" id="tasList">
+        <button class="tas-item" id="tasLikeBtn" type="button" data-tas-action="like">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+          <span class="tas-label">Like Song</span>
+        </button>
+        <button class="tas-item" id="tasDislikeBtn" type="button" data-tas-action="dislike">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg></span>
+          <span class="tas-label">Dislike / Not Interested</span>
+        </button>
+        <button class="tas-item" id="tasPlayNextBtn" type="button" data-tas-action="playnext">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="4 4 13 12 4 20 4 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/></svg></span>
+          <span class="tas-label">Play next</span>
+        </button>
+        <button class="tas-item" id="tasQueueBtn" type="button" data-tas-action="queue">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>
+          <span class="tas-label">Add to queue</span>
+        </button>
+        <button class="tas-item" id="tasAddPlBtn" type="button" data-tas-action="addpl">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
+          <span class="tas-label">Add to playlist</span>
+        </button>
+        <button class="tas-item" id="tasDownloadBtn" type="button" data-tas-action="download">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+          <span class="tas-label">Download</span>
+        </button>
+        <button class="tas-item" id="tasRadioBtn" type="button" data-tas-action="radio">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 7.76a6 6 0 0 0 0 8.49"/><path d="M20.49 4.51a11.5 11.5 0 0 1 0 14.98"/><path d="M3.51 4.51a11.5 11.5 0 0 0 0 14.98"/></svg></span>
+          <span class="tas-label">Song Radio</span>
+        </button>
+        <button class="tas-item tas-item-danger" id="tasRemovePlBtn" type="button" data-tas-action="removepl" style="display:none;">
+          <span class="tas-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></span>
+          <span class="tas-label">Remove from playlist</span>
+        </button>
+      </div>
+      <button class="pill-action-btn mobile-sheet-close" id="tasCloseBtn" type="button">Close</button>
     </div>
   </div>
 
@@ -1237,7 +1315,7 @@
           <svg class="orb-pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
         </button>
         <button class="capsule-ctrl-btn" id="orbNextBtn" title="Next" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"/></svg></button>
-        <button class="capsule-ctrl-btn capsule-quick-switch-btn" id="orbQuickSwitchBtn" title="⚡ Instant Switch to next track">
+        <button class="capsule-ctrl-btn capsule-quick-switch-btn" id="orbQuickSwitchBtn" title="⚡ Instant Switch to next track" aria-label="⚡ Instant Switch to next track">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span>Quick Switch</span>
         </button>
@@ -1245,11 +1323,11 @@
 
       <!-- Capsule Bottom Quick Action Bar -->
       <div class="capsule-bottom-bar">
-        <button class="capsule-action-pill" id="orbPipBtn" title="Always-On-Top Mini Player for Work">
+        <button class="capsule-action-pill" id="orbPipBtn" title="Always-On-Top Mini Player for Work" aria-label="Always-On-Top Mini Player for Work">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="10" width="8" height="8" rx="1"/></svg>
           <span>PiP Work Mini</span>
         </button>
-        <button class="capsule-action-pill" id="orbFocusBtn" title="Pomodoro Productivity & Focus Mode">
+        <button class="capsule-action-pill" id="orbFocusBtn" title="Pomodoro Productivity & Focus Mode" aria-label="Pomodoro Productivity & Focus Mode">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>Focus Mode</span>
         </button>
@@ -1337,7 +1415,7 @@
           <span class="f-stat-lbl">Focus Minutes</span>
         </div>
         <div class="focus-stat-item">
-          <button class="focus-pip-launch-btn" id="focusLaunchPipBtn" title="Pop open Always-On-Top Mini Player">
+          <button class="focus-pip-launch-btn" id="focusLaunchPipBtn" title="Pop open Always-On-Top Mini Player" aria-label="Pop open Always-On-Top Mini Player">
             🖼️ Pop Always-On-Top Mini
           </button>
         </div>
@@ -1371,19 +1449,19 @@
       <div class="modal-body">
         <div class="setting-row">
           <div class="setting-info"><span class="setting-label">Theme Mode</span><span class="setting-desc">Switch between dark, light parchment, and OLED black</span></div>
-          <select class="setting-select" id="settingTheme"><option value="dark">Dark Club</option><option value="light">Light Parchment</option><option value="oled">OLED Pitch Black</option></select>
+          <select class="setting-select" id="settingTheme"><option value="dark">Deep Charcoal</option><option value="oled">True AMOLED Black</option><option value="light">Studio Ivory (Light)</option></select>
         </div>
         <div class="setting-row">
-          <div class="setting-info"><span class="setting-label">Accent Color Studio</span><span class="setting-desc">Choose a curated heritage ink accent</span></div>
+          <div class="setting-info"><span class="setting-label">Accent Color Studio</span><span class="setting-desc">Customize your signature accent highlight</span></div>
           <div class="accent-color-picker">
-            <button class="accent-dot active" data-color="indigo" style="background:#1F3D2B;" title="Bottle Green" aria-label="Bottle Green"></button>
-            <button class="accent-dot" data-color="cyan" style="background:#2A5C5A;" title="Dusty Teal" aria-label="Dusty Teal"></button>
-            <button class="accent-dot" data-color="emerald" style="background:#2F6B3F;" title="Club Forest" aria-label="Club Forest"></button>
-            <button class="accent-dot" data-color="green" style="background:#B8892D;" title="Aged Brass" aria-label="Aged Brass"></button>
-            <button class="accent-dot" data-color="orange" style="background:#7C4D1E;" title="Burnt Umber" aria-label="Burnt Umber"></button>
-            <button class="accent-dot" data-color="pink" style="background:#6E1F2A;" title="Oxblood" aria-label="Oxblood"></button>
-            <button class="accent-dot" data-color="purple" style="background:#23395B;" title="Admiralty Navy" aria-label="Admiralty Navy"></button>
-            <button class="accent-dot" data-color="red" style="background:#A3281F;" title="Signal Brick" aria-label="Signal Brick"></button>
+            <button class="accent-dot active" data-color="indigo" style="background:#D4AF37;" title="Brushed Gold" aria-label="Brushed Gold"></button>
+            <button class="accent-dot" data-color="cyan" style="background:#2DD4BF;" title="Aqua Cyan" aria-label="Aqua Cyan"></button>
+            <button class="accent-dot" data-color="emerald" style="background:#10B981;" title="Emerald" aria-label="Emerald"></button>
+            <button class="accent-dot" data-color="green" style="background:#F59E0B;" title="Warm Amber" aria-label="Warm Amber"></button>
+            <button class="accent-dot" data-color="orange" style="background:#F97316;" title="Sunset Ember" aria-label="Sunset Ember"></button>
+            <button class="accent-dot" data-color="pink" style="background:#EC4899;" title="Electric Rose" aria-label="Electric Rose"></button>
+            <button class="accent-dot" data-color="purple" style="background:#8B5CF6;" title="Studio Violet" aria-label="Studio Violet"></button>
+            <button class="accent-dot" data-color="red" style="background:#EF4444;" title="Crimson" aria-label="Crimson"></button>
           </div>
         </div>
         <div class="setting-row">
@@ -1420,7 +1498,7 @@
                 <span class="setting-icon-tooltip">Refresh</span>
               </button>
             </div>
-            <button type="button" class="device-perm-link" id="unlockDeviceNamesBtn" style="display:none;" title="Show actual headphone & speaker names">
+            <button type="button" class="device-perm-link" id="unlockDeviceNamesBtn" style="display:none;" title="Show actual headphone & speaker names" aria-label="Show actual headphone & speaker names">
               ✨ Unlock Device Names
             </button>
           </div>
@@ -1734,7 +1812,35 @@
                 <span>Enable 3D</span>
               </label>
             </div>
-            <p style="font-size:12px; color:var(--text-secondary); margin-top:6px;">Simulates immersive headphones surround acoustics.</p>
+            <p style="font-size:12px; color:var(--text-secondary); margin-top:6px;">Mid/side stereo image expander for immersive headphones.</p>
+          </div>
+        </div>
+
+        <!-- Stereo Balance & Mono Accessibility Row -->
+        <div class="eq-fx-row" style="margin-top:12px;">
+          <div class="eq-fx-card">
+            <div class="eq-fx-header">
+              <span>⚖️ Stereo Balance (L / R)</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span id="stereoBalanceVal">Center</span>
+                <button type="button" class="text-btn" id="stereoBalanceResetBtn" style="padding:2px 8px;font-size:11px;" aria-label="Center stereo balance">Center</button>
+              </div>
+            </div>
+            <input type="range" class="eq-fx-range" id="stereoBalanceRange" min="-1" max="1" value="0" step="0.05" aria-label="Stereo left right balance" />
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-secondary);margin-top:4px;">
+              <span>Left</span><span>Center</span><span>Right</span>
+            </div>
+          </div>
+
+          <div class="eq-fx-card">
+            <div class="eq-fx-header">
+              <span>🔊 Mono Audio Downmix</span>
+              <label class="checkbox-label" style="margin:0;">
+                <input type="checkbox" id="monoToggle" />
+                <span>Mono</span>
+              </label>
+            </div>
+            <p style="font-size:12px; color:var(--text-secondary); margin-top:6px;">Combines left and right channels equally for single-ear listening.</p>
           </div>
         </div>
 
@@ -1866,7 +1972,7 @@
         <div class="modal-actions mood-nav-actions" id="moodNavActions">
           <button class="modal-cancel-btn" id="moodBackBtn" style="display:none;">← Back</button>
           <div style="flex:1;"></div>
-          <button class="modal-cancel-btn" id="moodRandomBtn" title="Randomize answers">🎲 Surprise Me</button>
+          <button class="modal-cancel-btn" id="moodRandomBtn" title="Randomize answers" aria-label="Randomize answers">🎲 Surprise Me</button>
           <button class="modal-submit-btn" id="moodNextBtn">Next →</button>
         </div>
       </div>
@@ -2016,7 +2122,7 @@
           <label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;color:var(--text-secondary);">YouTube URL</label>
           <div style="position:relative;display:flex;align-items:center;">
             <input type="text" id="ytLinkInput" class="search-input" placeholder="https://www.youtube.com/watch?v=... or youtu.be/..." style="width:100%;padding-right:45px;" autocomplete="off" />
-            <button id="ytLinkPasteBtn" type="button" title="Paste from clipboard" style="position:absolute;right:8px;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:18px;padding:4px 8px;border-radius:6px;">📋</button>
+            <button id="ytLinkPasteBtn" type="button" title="Paste from clipboard" style="position:absolute;right:8px;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:18px;padding:4px 8px;border-radius:6px;" aria-label="Paste from clipboard">📋</button>
           </div>
         </div>
 
@@ -2117,10 +2223,10 @@
     <div id="ytFallbackPlayer"></div>
   </div>
 
-  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="https://www.youtube.com/iframe_api" async defer></script>
   <script src="/js/app.js"></script>
   <script>
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && !window.MusicFlowAndroid) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').then((reg) => {
           const promptUpdate = (worker) => {

@@ -38,6 +38,13 @@ internal sealed class ServerManager : IDisposable
     private Process? _serverProcess;
     private readonly ConcurrentQueue<string> _recentLogs = new();
     private bool _ownedServer;
+    private CancellationTokenSource? _watchdogCts;
+    private int _unexpectedRestartCount;
+    private const int MaxWatchdogRestarts = 4;
+    private readonly SemaphoreSlim _restartGate = new(1, 1);
+
+    public event Action<int>? ServerRecovered;
+    public event Action<string>? ServerFailed;
 
     public string? CurrentAppDir { get; private set; }
     public int CurrentPort { get; private set; }
@@ -185,9 +192,19 @@ internal sealed class ServerManager : IDisposable
             WindowStyle = ProcessWindowStyle.Hidden
         };
         psi.Environment["NODE_NO_WARNINGS"] = "1";
+        psi.Environment["NODE_ENV"] = "production";
         psi.Environment["MUSICFLOW_LITE_DESKTOP"] = "1";
         psi.Environment["MUSICFLOW_DATA_DIR"] = AppLogger.DataDir;
         psi.Environment["HOST"] = AllowLanAccess ? "0.0.0.0" : "127.0.0.1";
+        string bundledFfmpeg = Path.Combine(appDir, "ffmpeg.exe");
+        if (!File.Exists(bundledFfmpeg))
+        {
+            bundledFfmpeg = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
+        }
+        if (File.Exists(bundledFfmpeg))
+        {
+            psi.Environment["FFMPEG_PATH"] = bundledFfmpeg;
+        }
 
         Process proc;
         try
@@ -231,6 +248,8 @@ internal sealed class ServerManager : IDisposable
                 if (port != 0)
                 {
                     CurrentPort = port;
+                    _unexpectedRestartCount = 0;
+                    StartWatchdog(appDir);
                     return new ServerStartResult { Port = port, OwnedByUs = true, AppDir = appDir };
                 }
 
@@ -248,11 +267,94 @@ internal sealed class ServerManager : IDisposable
         }
     }
 
+    private void StartWatchdog(string appDir)
+    {
+        StopWatchdog();
+        var cts = new CancellationTokenSource();
+        _watchdogCts = cts;
+        var token = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(5000, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                if (!_ownedServer || _serverProcess == null) continue;
+                bool dead = false;
+                try { dead = _serverProcess.HasExited; } catch { dead = true; }
+                if (!dead && CurrentPort > 0)
+                {
+                    bool healthy = await IsMusicFlowOnAsync(CurrentPort, token);
+                    if (!healthy)
+                    {
+                        await Task.Delay(1500, token);
+                        healthy = await IsMusicFlowOnAsync(CurrentPort, token);
+                        if (!healthy)
+                        {
+                            dead = true; // hung or exited process
+                        }
+                    }
+                }
+                if (!dead) continue;
+
+                if (!await _restartGate.WaitAsync(0, token)) continue;
+                try
+                {
+                    if (_unexpectedRestartCount >= MaxWatchdogRestarts)
+                    {
+                        AppLogger.Error($"Audio engine watchdog exhausted {MaxWatchdogRestarts} restarts.");
+                        ServerFailed?.Invoke("Audio engine stopped repeatedly. Click Retry Launch or Restart Audio Engine.");
+                        break;
+                    }
+                    _unexpectedRestartCount++;
+                    int delayMs = Math.Min(10000, 1000 * (1 << (_unexpectedRestartCount - 1)));
+                    AppLogger.Warn($"Audio engine exited unexpectedly; restarting in {delayMs}ms (attempt {_unexpectedRestartCount}/{MaxWatchdogRestarts}).");
+                    await Task.Delay(delayMs, token);
+                    var res = await EnsureRunningAsync(appDir, msg => AppLogger.Info($"[Watchdog] {msg}"), token);
+                    ServerRecovered?.Invoke(res.Port);
+                    break; // EnsureRunningAsync starts a fresh watchdog
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Error("Watchdog restart failed", ex);
+                }
+                finally
+                {
+                    _restartGate.Release();
+                }
+            }
+        }, token);
+    }
+
+    private void StopWatchdog()
+    {
+        var old = _watchdogCts;
+        _watchdogCts = null;
+        if (old != null)
+        {
+            try { old.Cancel(); } catch { }
+            try { old.Dispose(); } catch { }
+        }
+    }
+
     public async Task<int> RestartOwnedOrStartNewAsync(
         string appDir,
         Action<string> onStatus,
         CancellationToken ct = default)
     {
+        StopWatchdog();
         StopOwnedServer();
         await Task.Delay(250, ct);
         var result = await EnsureRunningAsync(appDir, onStatus, ct);
@@ -381,6 +483,7 @@ internal sealed class ServerManager : IDisposable
 
     public void StopOwnedServer()
     {
+        StopWatchdog();
         if (!_ownedServer && _serverProcess == null) return;
         _ownedServer = false;
 
@@ -432,8 +535,10 @@ internal sealed class ServerManager : IDisposable
 
     public void Dispose()
     {
+        StopWatchdog();
         StopOwnedServer();
         _job?.Dispose();
         _job = null;
+        _restartGate.Dispose();
     }
 }
