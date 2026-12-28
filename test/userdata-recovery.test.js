@@ -28,7 +28,7 @@ async function test(name, fn) {
   // Clear cached config/store so they bind to tmpDir
   delete require.cache[require.resolve('../lib/config')];
   delete require.cache[require.resolve('../lib/store/userData')];
-  const { USER_DATA_FILE, BACKUPS_DIR } = require('../lib/config');
+  const { USER_DATA_FILE, BACKUPS_DIR, ensureDir: ensureDirSafe } = require('../lib/config');
   const { readUserData, saveUserData, scrubSecrets } = require('../lib/store/userData');
 
   await test('readUserData returns default schema when file does not exist', async () => {
@@ -75,6 +75,17 @@ async function test(name, fn) {
     const recovered = await readUserData();
     assert.strictEqual(recovered.recoveredFromCorrupt, true);
     assert.strictEqual(recovered.schemaVersion, 1);
+  });
+
+  await test('saveUserData recovers from corrupt primary file using backup instead of wiping data', async () => {
+    fs.writeFileSync(USER_DATA_FILE, '{"likes":[{"id":"keep1234567","title":"Backed Up"}]}', 'utf8');
+    ensureDirSafe(BACKUPS_DIR);
+    fs.writeFileSync(path.join(BACKUPS_DIR, 'userData-2099-01-01.json'), '{"likes":[{"id":"keep1234567","title":"Backed Up"}]}', 'utf8');
+    fs.writeFileSync(USER_DATA_FILE, '{broken json on write', 'utf8');
+    await saveUserData({ theme: 'oled' });
+    const after = await readUserData();
+    assert.strictEqual(after.theme, 'oled');
+    assert.ok(Array.isArray(after.likes) && after.likes.length === 1 && after.likes[0].id === 'keep1234567', 'Backup likes should be preserved on save after corruption');
   });
 
   await test('concurrent saveUserData calls serialize cleanly without losing keys', async () => {

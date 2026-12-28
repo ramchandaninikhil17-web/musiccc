@@ -1,4 +1,4 @@
-const CACHE_NAME = 'musicflow-v5.0.0-gold';
+const CACHE_NAME = 'musicflow-v4.0.0-oledpro';
 
 const ASSETS = [
   '/',

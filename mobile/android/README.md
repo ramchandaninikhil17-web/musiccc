@@ -17,4 +17,4 @@ build.bat debug
 build.bat release
 ```
 
-For full details on connecting to your PC's localhost, see [BUILD_APPS.md](../../BUILD_APPS.md).
+For full details on connecting to your PC's localhost, see [BUILD_APPS.md](../../docs/BUILD_APPS.md).

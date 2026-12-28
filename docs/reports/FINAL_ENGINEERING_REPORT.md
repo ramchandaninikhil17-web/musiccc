@@ -42,9 +42,9 @@ Note: Proprietary Spotify APK code/assets were NOT extracted or reused. All feat
 - Updated `desktop/installer/MusicFlow.iss` to package directly from `release/windows/portable/` and compiled a real **per-user Windows Installer** using Inno Setup 6.7.3.
 
 ### 5. Android Standalone Security & Real JVM Unit Tests (`mobile/android-apk-lite/`)
-- Added shared pure-JVM [`SecurityPolicy.kt`](file:///c:/Users/ramch/Downloads/prooo/musiccc/mobile/android-apk-lite/app/src/main/java/com/musicflow/player/SecurityPolicy.kt) enforcing strict loopback host validation, exact scheme/host/port origin matching, safe artwork URL validation (blocking `file://`, `javascript:`, arbitrary hosts), and power-of-2 bitmap `inSampleSize` downsampling (max 512×512).
+- Added shared pure-JVM [`SecurityPolicy.kt`](../../mobile/android-apk-lite/app/src/main/java/com/musicflow/player/SecurityPolicy.kt) enforcing strict loopback host validation, exact scheme/host/port origin matching, safe artwork URL validation (blocking `file://`, `javascript:`, arbitrary hosts), and power-of-2 bitmap `inSampleSize` downsampling (max 512×512).
 - Updated `LocalServer.kt` and `PlaybackService.kt` to use `SecurityPolicy`; capped artwork downloads at 2 MB, guarded `executor.execute` during teardown, and deduplicated `buildPlaybackState()`.
-- Added JUnit 4 dependency and [`SecurityPolicyTest.kt`](file:///c:/Users/ramch/Downloads/prooo/musiccc/mobile/android-apk-lite/app/src/test/java/com/musicflow/player/SecurityPolicyTest.kt) (4/4 passing in `testDebugUnitTest`).
+- Added JUnit 4 dependency and [`SecurityPolicyTest.kt`](../../mobile/android-apk-lite/app/src/test/java/com/musicflow/player/SecurityPolicyTest.kt) (4/4 passing in `testDebugUnitTest`).
 - Gradle `syncWebAssets` automatically synced updated `public/{index.html,js/app.js,sw.js}` into APK assets.
 
 ### 6. Retained Verified Fixes from Working Tree

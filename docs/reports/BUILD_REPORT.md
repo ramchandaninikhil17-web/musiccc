@@ -44,4 +44,4 @@
 
 ## 4. Installer Status
 - Inno Setup (`iscc`), NSIS (`makensis`), and WiX (`wix`/`candle`) are **not installed** in this environment, so a `.exe` setup installer could not be compiled.
-- The existing Inno Setup script [`desktop/installer/MusicFlow.iss`](file:///c:/Users/ramch/Downloads/prooo/musiccc/desktop/installer/MusicFlow.iss) remains ready for compiling on a machine with Inno Setup 6 installed.
+- The existing Inno Setup script [`desktop/installer/MusicFlow.iss`](../../desktop/installer/MusicFlow.iss) remains ready for compiling on a machine with Inno Setup 6 installed.
