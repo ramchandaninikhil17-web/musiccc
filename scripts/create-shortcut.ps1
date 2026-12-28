@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ([string]::IsNullOrEmpty($ScriptDir)) { $ScriptDir = (Get-Location).Path }
+$RootDir = Split-Path -Parent $ScriptDir
 
 function Write-Step($msg) { Write-Host "  $msg" -ForegroundColor Gray }
 function Write-Ok($msg)   { Write-Host "  [OK] $msg" -ForegroundColor Green }
@@ -21,13 +22,13 @@ Write-Host "=======================================================" -Foreground
 Write-Host ""
 
 # ---------------------------------------------------------------- icon
-$IconPath = Join-Path $ScriptDir 'public\icons\musicflow.ico'
+$IconPath = Join-Path $RootDir 'public\icons\musicflow.ico'
 $HaveIcon = Test-Path $IconPath
 if (-not $HaveIcon) { Write-Warn "musicflow.ico missing - using a generic icon" }
 
 # ---------------------------------------------------------------- compile
-$DesktopProj  = Join-Path $ScriptDir 'desktop\MusicFlow.csproj'
-$LauncherExe  = Join-Path $ScriptDir 'MusicFlow.exe'
+$DesktopProj  = Join-Path $RootDir 'desktop\MusicFlow.csproj'
+$LauncherExe  = Join-Path $RootDir 'MusicFlow.exe'
 $Compiled     = $false
 
 $Dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
@@ -35,7 +36,7 @@ if ($Dotnet -and (Test-Path $DesktopProj)) {
     Write-Step "Building MusicFlow Lite desktop app with dotnet..."
     if (Test-Path $LauncherExe) { Remove-Item $LauncherExe -Force -ErrorAction SilentlyContinue }
 
-    $pubDir = Join-Path $ScriptDir 'desktop\out'
+    $pubDir = Join-Path $RootDir 'desktop\out'
     $nugetCache = Join-Path $env:USERPROFILE '.nuget\packages'
     $pubArgs = @('publish', $DesktopProj, '-c', 'Release', '-r', 'win-x64', '-o', $pubDir)
     if (Test-Path $nugetCache) { $pubArgs += @('--source', $nugetCache) }
@@ -62,7 +63,7 @@ if ($Compiled) {
     $TargetPath = $LauncherExe
     $Arguments  = ''
 } else {
-    $TargetPath = Join-Path $ScriptDir 'start.bat'
+    $TargetPath = Join-Path $RootDir 'start.bat'
     $Arguments  = ''
 }
 
@@ -76,7 +77,7 @@ $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath       = $TargetPath
 $Shortcut.Arguments        = $Arguments
-$Shortcut.WorkingDirectory = $ScriptDir
+$Shortcut.WorkingDirectory = $RootDir
 $Shortcut.Description      = 'MusicFlow - open and resume playback'
 $Shortcut.WindowStyle      = if ($Compiled) { 1 } else { 7 }
 if ($HaveIcon) { $Shortcut.IconLocation = "$IconPath,0" }
@@ -92,7 +93,7 @@ try {
     $sm = $WshShell.CreateShortcut($StartMenu)
     $sm.TargetPath       = $TargetPath
     $sm.Arguments        = $Arguments
-    $sm.WorkingDirectory = $ScriptDir
+    $sm.WorkingDirectory = $RootDir
     $sm.Description      = 'MusicFlow - open and resume playback'
     $sm.WindowStyle      = if ($Compiled) { 1 } else { 7 }
     if ($HaveIcon) { $sm.IconLocation = "$IconPath,0" }

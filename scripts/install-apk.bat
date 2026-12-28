@@ -8,10 +8,11 @@ echo   MusicFlow Standalone APK (100%% Phone Native - No PC Needed)
 echo ========================================================
 echo.
 
-set "TARGET_APK=%~dp0MusicFlow.apk"
+set "ROOT_DIR=%~dp0.."
+set "TARGET_APK=%ROOT_DIR%\MusicFlow.apk"
 if not exist "%TARGET_APK%" (
-    if exist "%~dp0mobile\android-apk-lite\apk-output\MusicFlow.apk" (
-        set "TARGET_APK=%~dp0mobile\android-apk-lite\apk-output\MusicFlow.apk"
+    if exist "%ROOT_DIR%\mobile\android-apk-lite\apk-output\MusicFlow.apk" (
+        set "TARGET_APK=%ROOT_DIR%\mobile\android-apk-lite\apk-output\MusicFlow.apk"
     )
 )
 

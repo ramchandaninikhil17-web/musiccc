@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 title MusicFlow Phone Connector
 
 set MF_PORT=3000
-for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "foreach($f in @(\"$env:LOCALAPPDATA\MusicFlow\runtime.json\", \"data\runtime.json\")){if(Test-Path $f){try{(Get-Content $f -Raw | ConvertFrom-Json).port; break}catch{}}}" 2^>nul`) do set MF_PORT=%%P
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "foreach($f in @(\"$env:LOCALAPPDATA\MusicFlow\runtime.json\", \"%~dp0..\data\runtime.json\")){if(Test-Path $f){try{(Get-Content $f -Raw | ConvertFrom-Json).port; break}catch{}}}" 2^>nul`) do set MF_PORT=%%P
 
 echo.
 echo ========================================================

@@ -39,14 +39,14 @@ When you run MusicFlow on your PC (`start.bat` or `node server.js`), the server 
 
 ### Method A: Over Same Wi-Fi (Recommended)
 1. Ensure your PC and phone are on the same Wi-Fi network.
-2. Run `connect-phone.bat` on your PC (or run `ipconfig`). It displays your PC's IP (e.g. `192.168.0.106`).
+2. Run `scripts/connect-phone.bat` on your PC (or run `ipconfig`). It displays your PC's IP (e.g. `192.168.0.106`).
 3. Open the **MusicFlow** app on your phone.
 4. Tap **⚡ PC Wi-Fi (192.168.0.106:3000)** or enter `http://<your-pc-ip>:3000`.
 5. Tap **Connect**. MusicFlow loads instantly, streaming songs directly through your PC's fast local engine!
 
 ### Method B: Via USB Cable (Instant & Zero Latency)
 1. Plug your phone into your PC via USB with USB Debugging enabled.
-2. Double-click `connect-phone.bat`. It automatically runs:
+2. Double-click `scripts/connect-phone.bat`. It automatically runs:
    ```bash
    adb reverse tcp:3000 tcp:3000
    ```
@@ -58,7 +58,7 @@ When you run MusicFlow on your PC (`start.bat` or `node server.js`), the server 
 ## 💻 3. Windows Desktop App Mode
 
 - **Double-click `MusicFlow.exe`**: Starts the backend server and opens MusicFlow in a sleek, distraction-free app window.
-- **Double-click `create-desktop-shortcut.bat`**: Instantly creates a desktop shortcut (`MusicFlow.lnk`) for 1-click access anytime.
+- **Double-click `scripts/create-desktop-shortcut.bat`**: Instantly creates a desktop shortcut (`MusicFlow.lnk`) for 1-click access anytime.
 - **Double-click `start.bat`**: Automated setup batch script with Node.js check and dependency installer.
 
 ---

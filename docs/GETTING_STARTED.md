@@ -161,4 +161,4 @@ If Windows Firewall blocks the connection, allow Node.js through Defender Firewa
 - **Deploy to the cloud** — see [DEPLOY_GUIDE.md](DEPLOY_GUIDE.md)
 - **Build native apps** — see [BUILD_APPS.md](BUILD_APPS.md)
 - **Explore the API** — see [API.md](API.md)
-- **Contribute** — see [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Contribute** — see [CONTRIBUTING.md](../CONTRIBUTING.md)

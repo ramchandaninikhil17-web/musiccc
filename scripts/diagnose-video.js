@@ -4,8 +4,8 @@
  * ==========================
  * Run this on the machine where downloads come out at 360p:
  *
- *     node diagnose-video.js
- *     node diagnose-video.js https://www.youtube.com/watch?v=YOUR_VIDEO_ID
+ *     node scripts/diagnose-video.js
+ *     node scripts/diagnose-video.js https://www.youtube.com/watch?v=YOUR_VIDEO_ID
  *
  * It uses the SAME yt-dlp + ffmpeg the app uses, then asks YouTube through each
  * "player client" and prints the best resolution each one can actually see. That
@@ -29,9 +29,11 @@ const path = require('path');
 
 const isWin = process.platform === 'win32';
 
+const ROOT_DIR = path.resolve(__dirname, '..');
+
 /* ---- resolve yt-dlp exactly like server.js does ---- */
 function resolveYtDlp() {
-  const local = path.join(__dirname, isWin ? 'yt-dlp.exe' : 'yt-dlp');
+  const local = path.join(ROOT_DIR, isWin ? 'yt-dlp.exe' : 'yt-dlp');
   if (fs.existsSync(local)) return local;
   return 'yt-dlp'; // fall back to PATH
 }
