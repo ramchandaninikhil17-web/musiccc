@@ -73,3 +73,21 @@ CircleToSearch/__pycache__/
 
 # Generated web dist bundle (rebuilt via npm run build:web)
 public/dist/
+
+# Release build artifacts (upload to GitHub Releases instead)
+release/windows/
+release/android/
+*.exe
+*.msi
+*.zip
+
+# Additional secrets, certs, cookies & backups
+google-services.json
+GoogleService-Info.plist
+cookies.txt
+*cookies*.txt
+*.pem
+*.p12
+*.pfx
+*.key
+*.bak
